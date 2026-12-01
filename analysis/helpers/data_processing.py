@@ -1,6 +1,7 @@
 import pandas as pd
 import numpy as np
 import os
+import re
 import yaml
 
 ENDPOINTS = ["human health", "ecosystem quality"]
@@ -448,33 +449,74 @@ def get_single_intervention_datapaths(folder, npiname="NPi"):
     return result_folders, labels
 
 
-def build_lbl2fp(output_folder, include_level=True, replace=None):
-    lbl2fp = {}
-    for fp in os.listdir(output_folder):
-        if "NPi" in fp:
-            lbl = "NPi"
-        elif "PkBudg750-no-interventions" in fp:
-            lbl = "1.5deg_base"
-        elif "PkBudg750-all-interventions" in fp:
-            lbl = "1.5deg_intervs"
-        elif "PkBudg750-lowbio-all-interventions" in fp:
-            lbl = "1.5deg_biolim_intervs"
-        else:
-            if include_level:
-                scen = fp.split("_")[0]
-                intervention = scen.split("-")[2]
-                if len(scen.split("-")) == 3:
-                    level = "central"
-                else:
-                    level = scen.split("-")[3]
-                lbl = "{} - {}".format(intervention, level)
+MAIN_SCENARIO_LABELS = {
+    "SSP2-NPi2025-no-interventions": "NPi",
+    "SSP2-PkBudg750-no-interventions": "1.5deg_base",
+    "SSP2-PkBudg750-all-interventions": "1.5deg_intervs",
+    "SSP2-PkBudg750-lowbio-all-interventions": "1.5deg_biolim_intervs",
+}
+
+
+def split_scenario_folder(fp):
+    """Split '<scenario>_<YYYYMMDD>_<HHMMSS>' into (scenario, timestamp)."""
+    m = re.match(r"^(.*)_(\d{8}_\d{6})$", fp)
+    if m:
+        return m.group(1), m.group(2)
+    return fp.split("_")[0], ""
+
+
+def build_lbl2fp(output_folder, include_level=True, replace=None, all_candidates=False):
+    """Map scenario labels to scenario folders in output_folder.
+
+    The main scenarios are matched by their exact name (MAIN_SCENARIO_LABELS), so that
+    variants such as '...-all-interventions-high' get their own labels.
+    With all_candidates=True, each label maps to a list of folders, newest timestamp first;
+    otherwise to the newest folder.
+    """
+    lbl2fps = {}
+    for fp in sorted(os.listdir(output_folder)):
+        if not os.path.isdir(os.path.join(output_folder, fp)):
+            continue
+        scen, timestamp = split_scenario_folder(fp)
+        if scen in MAIN_SCENARIO_LABELS:
+            lbl = MAIN_SCENARIO_LABELS[scen]
+        elif include_level:
+            parts = scen.split("-")
+            if len(parts) <= 3:
+                intervention, level = parts[-1], "central"
             else:
-                lbl = fp.split("_")[0]
+                intervention, level = "-".join(parts[2:-1]), parts[-1]
+            lbl = "{} - {}".format(intervention, level)
+        else:
+            lbl = scen
         if replace is not None:
             for old, new in replace.items():
                 lbl = lbl.replace(old, new)
-        lbl2fp[lbl] = os.path.join(output_folder, fp)
-    return lbl2fp
+        lbl2fps.setdefault(lbl, []).append((timestamp, os.path.join(output_folder, fp)))
+    lbl2fps = {lbl: [fp for _, fp in sorted(c, reverse=True)] for lbl, c in lbl2fps.items()}
+    if all_candidates:
+        return lbl2fps
+    return {lbl: fps[0] for lbl, fps in lbl2fps.items()}
+
+
+def find_result_folder(candidates, resultsfolder, expected_no_of_result_files):
+    """Return the result folder of the newest candidate scenario folder that contains
+    a complete set of result files for resultsfolder, or None."""
+    for i, fp in enumerate(candidates):
+        try:
+            fname = get_matching_result_folder(fp, resultsfolder)
+        except IndexError:
+            print(f"WARNING: no result folder '{resultsfolder}' in {fp}.")
+            continue
+        no_results_files = len(os.listdir(fname))
+        if no_results_files != expected_no_of_result_files:
+            print(f"WARNING: Folder {fname} contains {no_results_files}, "
+                  f"not the expected {expected_no_of_result_files} result files.")
+            continue
+        if i > 0:
+            print(f"WARNING: using older folder {fname}, since newer folders for the same scenario are incomplete.")
+        return fname
+    return None
 
 
 def keep_methods(m, use_adapted_pm, use_adapted_cc):
@@ -519,37 +561,35 @@ def get_plotting_data(
         use_adapted_pm=True,
         include_level_in_label=True,
         replace_in_label=None,
+        return_folders=False,
     ):
-    lbl2fp = build_lbl2fp(output_folder, include_level=include_level_in_label, replace=replace_in_label)
+    lbl2fps = build_lbl2fp(output_folder, include_level=include_level_in_label, replace=replace_in_label,
+                           all_candidates=True)
     data = []
+    used_folders = {}
     if scens == "all":
-        scens = list(lbl2fp.keys())
+        scens = list(lbl2fps.keys())
     for scen in scens:
-        fp = lbl2fp[scen]
-        try:
-            fname = get_matching_result_folder(fp, resultsfolder)
-        except IndexError as e:
-            print(f"WARNING: no matching result folder for {scen} with expression {resultsfolder}. Skipping.")
+        fname = find_result_folder(lbl2fps[scen], resultsfolder, expected_no_of_result_files)
+        if fname is None:
+            print(f"WARNING: no complete '{resultsfolder}' results for {scen}. Skipping.")
             continue
-        no_results_files = len([fp for fp in os.listdir(fname)])
-        if no_results_files != expected_no_of_result_files:
-            print(f"WARNING: Folder {fname} contains {no_results_files}," + "\n"
-                  + f"not the expected {expected_no_of_result_files} result files. Skipping.")
-            continue
-            # raise ValueError(f"Folder {fname} contains {no_results_files}, not the expected {expected_no_of_result_files} result files.")
         df = prepare_dataframe(fname, mapping_df=variable_mapping, cols=datacols)
         if select_cols:
             for col, value in select_cols.items():
                 df = df[df[col] == value].copy()
-        data.append(df)
+        data.append((scen, df))
+        used_folders[scen] = fname
 
     filtered_data = {}
-    for df, scen in zip(data, scens):
+    for scen, df in data:
         all_methods = df["impact_category"].unique()
         needed_methods = [m for m in all_methods if keep_methods(m, use_adapted_pm, use_adapted_cc)]
         df = df[df["impact_category"].isin(needed_methods)].copy()
         filtered_data[scen] = df
 
+    if return_folders:
+        return filtered_data, used_folders
     return filtered_data
 
 

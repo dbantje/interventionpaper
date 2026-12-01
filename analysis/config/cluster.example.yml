@@ -1,0 +1,7 @@
+# Copy to cluster.yml (git-ignored) and fill in.
+# host: SSH host name or alias from ~/.ssh/config (e.g. user@login.cluster.example)
+host: USER@CLUSTER_HOST
+# absolute path of the cache root (analysis/cache) in the clone of this repository on the cluster
+remote_cache: /path/to/interventionpaper/analysis/cache
+# optional extra scp arguments, e.g. ["-J", "user@jumphost", "-i", "~/.ssh/id_ed25519"]
+scp_options: []

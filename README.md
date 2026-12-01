@@ -38,17 +38,46 @@ and install the dependencies
 pip install -r requirements.txt
 ```
 
-### Downloading data
+### Obtaining data
 
-To download REMIND scenario files and outputs of Pathways available at https://doi.org/10.5281/zenodo.20458541, run
+The figures are produced from a small, plot-ready cache, which is derived from the raw REMIND scenario files and Pathways outputs. There is one cache per data version in `analysis/cache/<version>/` (e.g. `v10`, `v11`). The notebooks select the version through the variable `CACHE_VERSION`. The cache can be obtained in one of the following ways (run from the repository root):
+
+- from a cluster on which the cache was built (connection settings in `analysis/config/cluster.yml`, template: `analysis/config/cluster.example.yml`):
+  ```
+  python fetch_data.py --source cluster --version v11
+  ```
+  Without `--version`, all cached versions are copied.
+- from Zenodo (available once the record containing the cache is published):
+  ```
+  python fetch_data.py --source zenodo
+  ```
+
+The raw REMIND scenario files and Pathways outputs (https://doi.org/10.5281/zenodo.20458541) can be downloaded with
 
 ```
-python download_data.py
+python fetch_data.py --source zenodo --raw
 ```
+
+### Building the cache
+
+With raw data available (downloaded or regenerated, see below), build the cache from within the `analysis` folder:
+
+```
+cd analysis
+python build_cache.py --version v11 --output-root /path/to/output --remind-folder /path/to/remind_runs/custom_v11 --expected-files 54
+```
+
+The Pathways results are read from `<output-root>/<version>`. A folder without version subfolders can be given directly with `--output-folder`; e.g. for the data downloaded from Zenodo (version `v10`):
+
+```
+python build_cache.py --version v10 --output-folder output
+```
+
+`--expected-files` is the number of result files in a complete `results_*` folder (53 for `v10`, 54 for `v11`). Datasets without complete results are skipped with a warning. Single datasets can be rebuilt with `--only`, e.g. `python build_cache.py --version v11 --only metals metals_MC`. If several result folders exist for one scenario, the newest folder with a complete set of result files is used; `analysis/cache/<version>/manifest.json` records the version, the settings and the folders used. The configuration files used for a version (variable list, LCIA methods, premise config) are copied to `analysis/cache/<version>/config/` (select their source folder with `--config-dir`); the notebooks read the variable list from there, so that each cache version is self-contained.
 
 ### Generating LCA output
 
-(If you just want to replicate figures, download data and skip this step.)
+(If you just want to replicate figures, obtain the cache and skip this step.)
 
 All analysis scripts use paths relative to the `analysis` folder, so run the following commands from within it:
 
@@ -77,10 +106,12 @@ python 02_prepare_and_run_pathways.py
 
 ### Replicating figures
 
-With Pathways output data either re-generated or downloaded, figures from the main text, extended data section, and the SI can be replicated by running the notebooks
+With the cache in `analysis/cache/<version>/` and `CACHE_VERSION` set accordingly in the notebooks, figures from the main text, extended data section, and the SI can be replicated by running the notebooks
 - `03a_main_plots.ipynb`
 - `03b_extended_data_plots.ipynb`
 - `03c_SI_plots.ipynb`
+
+The figures are saved to `analysis/figures/<version>/` (PNG and PDF), which allows a direct comparison between data versions.
 
 
 ## How to cite this work
