@@ -50,6 +50,12 @@ python download_data.py
 
 (If you just want to replicate figures, download data and skip this step.)
 
+All analysis scripts use paths relative to the `analysis` folder, so run the following commands from within it:
+
+```
+cd analysis
+```
+
 First set up a Brightway project (fill in your ecoinvent credentials)
 
 ```

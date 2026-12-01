@@ -13,3 +13,7 @@ analysis/pathways_temp
 # remind runs and outputs
 data/remind_runs
 analysis/output
+
+# agents
+CLAUDE.md
+AGENTS.md
