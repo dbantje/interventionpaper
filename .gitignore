@@ -4,11 +4,15 @@
 # Cython caches
 *.pyc
 
+# development files
+dev
+
 # premise exports
 analysis/export
 
 # pathways temp files
 analysis/pathways_temp
+analysis/stats
 
 # remind runs and outputs
 data/remind_runs
