@@ -355,7 +355,25 @@ def prepare_dataframe(
     mapping_df=None,
     cols=["variable", "act_category", "year", "impact_category"],
     harmonize_method_names=True,
+    aggregate_per_file=False,
 ):  
+    """Load results from a file or folder and aggregate them to cols.
+
+    With aggregate_per_file=True, each file of a folder is aggregated directly after
+    reading, which limits memory use for large folders (e.g. results_region). The result
+    equals the default up to floating-point summation order.
+    """
+    if aggregate_per_file and os.path.isdir(fname):
+        files = sorted(os.listdir(fname))
+        # each single-file call runs the default path below, including the CDR sign flip
+        parts = [prepare_dataframe(os.path.join(fname, fp), mapping_df, cols, harmonize_method_names=False)
+                 for fp in files]
+        print(f"{len(files)} files loaded from {fname}.")
+        plot_data = pd.concat(parts).groupby(cols).agg({"value": "sum"}).reset_index()
+        if harmonize_method_names:
+            plot_data["impact_category"] = plot_data["impact_category"].apply(harmonize_method_name)
+        return plot_data
+
     # Load results file
     df = load_data(fname)
     if "quantile" in df.columns:
@@ -575,6 +593,7 @@ def get_plotting_data(
         include_level_in_label=True,
         replace_in_label=None,
         return_folders=False,
+        aggregate_per_file=False,
     ):
     lbl2fps = build_lbl2fp(output_folder, include_level=include_level_in_label, replace=replace_in_label,
                            all_candidates=True)
@@ -590,7 +609,8 @@ def get_plotting_data(
         if fname is None:
             print(f"WARNING: no complete '{resultsfolder}' results for {scen}. Skipping.")
             continue
-        df = prepare_dataframe(fname, mapping_df=variable_mapping, cols=datacols)
+        df = prepare_dataframe(fname, mapping_df=variable_mapping, cols=datacols,
+                               aggregate_per_file=aggregate_per_file)
         if select_cols:
             for col, value in select_cols.items():
                 df = df[df[col] == value].copy()

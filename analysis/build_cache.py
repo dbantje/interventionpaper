@@ -67,9 +67,18 @@ def load_variable_mapping(config_folder="config"):
     return generate_variable_mapping_from_list(all_variables, biomass_allocation=True)
 
 
+def processing_settings(expected_files=None):
+    """Keyword arguments for get_plotting_data taken from SETTINGS."""
+    return {
+        "use_adapted_pm": SETTINGS["use_adapted_pm"],
+        "use_adapted_cc": SETTINGS["use_adapted_cc"],
+        "expected_no_of_result_files": expected_files or SETTINGS["expected_no_of_result_files"],
+    }
+
+
 def pathways_data(output_folder, mapping, scens, resultsfolder, **kwargs):
     return get_plotting_data(output_folder, scens, mapping, resultsfolder=resultsfolder,
-                             return_folders=True, **SETTINGS, **kwargs)
+                             return_folders=True, **processing_settings(), **kwargs)
 
 
 def build_overview(output_folder, mapping, resultsfolder, mc_resultsfolder, datacols, mc_datacols):
@@ -86,6 +95,40 @@ def build_overview(output_folder, mapping, resultsfolder, mc_resultsfolder, data
                                      {lbl: errdata[lbl] for lbl in common}) if common else {}
     mc_folders = {lbl: f for lbl, f in mc_folders.items() if lbl in common}
     return (data, folders), (harmonized, mc_folders)
+
+
+REGIONAL_COLS = ["location", "region", "impact_category", "year"]
+N_REMIND_REGIONS = 12  # results_region holds one file per chunk and REMIND region
+
+
+def build_regional(output_folder, mapping, expected_files):
+    """Regionalized results of the overview scenarios (results_region), with ecoinvent
+    locations mapped to REMIND regions ('IAM location'); 'region' is the demand region.
+
+    Returns ((data, folders), location_mapping). Needs premise for the location mapping.
+    """
+    data, folders = get_plotting_data(
+        output_folder, OVERVIEW_LABELS, mapping, resultsfolder="region", datacols=REGIONAL_COLS,
+        return_folders=True, aggregate_per_file=True, **processing_settings(expected_files))
+    if not data:
+        return ({}, folders), None
+    try:
+        from premise.geomap import Geomap
+    except ImportError:
+        print("WARNING: premise is not installed; the regional dataset needs it to map "
+              "ecoinvent locations to REMIND regions.")
+        return ({}, folders), None
+
+    geo = Geomap("remind")
+    locations = sorted(set().union(*(df["location"].unique() for df in data.values())))
+    loc_map = pd.DataFrame({"location": locations,
+                            "IAM location": [geo.ecoinvent_to_iam_location(loc) for loc in locations]})
+    loc2iam = loc_map.set_index("location")["IAM location"].to_dict()
+    regional = {}
+    for lbl, df in data.items():
+        df = df.assign(**{"IAM location": df["location"].map(loc2iam)})
+        regional[lbl] = df.groupby(["IAM location", "region", "impact_category", "year"])["value"].sum().reset_index()
+    return (regional, folders), loc_map
 
 
 def build_remind_world(remind_folder, suffix=REMIND_SUFFIX):
@@ -113,7 +156,8 @@ def git_commit():
 
 
 def main():
-    datasets = ["overview_main", "overview_MC", "interventions_2050", "metals", "metals_MC", "remind_world"]
+    datasets = ["overview_main", "overview_MC", "interventions_2050", "metals", "metals_MC", "regional",
+                "remind_world"]
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--only", nargs="+", choices=datasets, default=datasets,
                         help="Datasets to (re)build. Default: all.")
@@ -133,8 +177,12 @@ def main():
     parser.add_argument("--expected-files", type=int, default=SETTINGS["expected_no_of_result_files"],
                         help="Number of result files per complete results_* folder (version-dependent, "
                              f"e.g. 53 for v10, 54 for v11). Default: {SETTINGS['expected_no_of_result_files']}.")
+    parser.add_argument("--expected-region-files", type=int, default=None,
+                        help="Number of files per complete results_region folder. "
+                             f"Default: {N_REMIND_REGIONS} x --expected-files (e.g. 648 for v11).")
     args = parser.parse_args()
     SETTINGS["expected_no_of_result_files"] = args.expected_files
+    SETTINGS["expected_no_of_region_files"] = args.expected_region_files or N_REMIND_REGIONS * args.expected_files
 
     version, cache_root = args.version, args.cache_root
     output_folder = args.output_folder or os.path.join(args.output_root, version)
@@ -182,6 +230,12 @@ def main():
             mc_datacols=["sample index", "impact_category", "year"])
         store("metals", met, f_met, OVERVIEW_LABELS)
         store("metals_MC", met_mc, f_met_mc, OVERVIEW_LABELS)
+
+    if "regional" in selected:
+        (reg, f_reg), loc_map = build_regional(output_folder, mapping, SETTINGS["expected_no_of_region_files"])
+        store("regional", reg, f_reg, OVERVIEW_LABELS)
+        if loc_map is not None:
+            save_frame("regional_location_mapping", loc_map, version, cache_root)
 
     if "interventions_2050" in selected:
         data, folders = pathways_data(
