@@ -2,7 +2,7 @@
 
     python plot.py --version v11                     # all figures
     python plot.py --version v11 --group main        # groups: main, ed, si
-    python plot.py --version v11 --only fig2_stemplot ED_metal_extraction
+    python plot.py --version v11 --only main_fig1_stemplot ED_metal_extraction
     python plot.py --version v10 v11 --stats         # several versions; manuscript numbers too
     python plot.py --list
 

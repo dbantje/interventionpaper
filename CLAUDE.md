@@ -58,10 +58,11 @@ To reproduce figures only, fetch the cache and run step 03. Skip steps 00–02.
 
 ## Figures (`analysis/plot.py`, `analysis/plots/`)
 
-- `plots/__init__.py`: `GROUPS` (`main`: `fig*`, `ed`: `ED_*`, `si`: `SI_*`) and `FIGURES`. Module name = figure file name.
-- Each figure module defines `make(version) -> (fig, tables)`; `tables` is a dict of DataFrames/Series with the numbers quoted in the manuscript (fig1, fig2, `SI_remind_final_energy`, `SI_remind_biomass`), printed and saved to `figures/stats/` with `--stats`. Modules run alone with `python -m plots.<name> --version V`.
+- `plots/__init__.py`: `GROUPS` (`main`: `main_fig*`, `ed`: `ED_*`, `si`: `SI_*`) and `FIGURES`. Module name = figure file name.
+- Each figure module defines `make(version) -> (fig, tables)`; `tables` is a dict of DataFrames/Series with the numbers quoted in the manuscript (`main_fig1_stemplot`, `main_fig2_endpoint_overview`, `SI_remind_final_energy`, `SI_remind_biomass`), printed and saved to `figures/stats/` with `--stats`. Modules run alone with `python -m plots.<name> --version V`.
 - `plots/common.py`: path setup for `helpers/`, constants (`BASEYEAR`, `SCEN_YEAR`, `TICKLABELS`, `MAIN_RUNS`, waterfall sequences), cached loaders per version (`overview`, `metals`, `interventions`, `remind`, `pe_data`; they return deep copies, so figures cannot change each other's data), shared figure code (`waterfall_figure`, `stacked_area_figure`), and `units(...)`, which updates `ENDPOINT2UNIT`/`MIDPOINT2UNIT` of `plotting_functions` only temporarily. The figures therefore do not depend on the order in which they run.
 - `plot.py` uses the Agg backend (unless `--show`), closes each figure, continues after a failing figure and returns exit code 1 at the end.
+- Uptake variants (`*_uptake`): NZ and NZ-SCI with low/central/high uptake (`1.5deg_intervs-low/-high`; `UPTAKE_SCEN_YEAR`, `uptake_style` in `plots/common.py`). `SI_endpoint_overview_uptake` uses the layout of main figure 2 (`endpoint_overview_figure`), `SI_midpoints_human_health_uptake` / `SI_midpoints_ecosystem_quality_uptake` that of the ED midpoint figures (`midpoints_figure`). They need v11 or later; for v10 they fail with a clear error, so `plot.py --version v10` reports three failed figures.
 - New figure: add a module with `make(version)` and its name to `GROUPS`.
 
 ## Scenario folders and labels (`helpers/data_processing.py`)

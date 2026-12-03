@@ -1,4 +1,4 @@
-"""Figure 2: stem plots of endpoint and midpoint changes in 2050 relative to the base year."""
+"""Figure 1: stem plots of endpoint and midpoint changes in 2050 relative to the base year."""
 from matplotlib.patches import Patch
 
 from plots.common import *

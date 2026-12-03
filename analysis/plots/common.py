@@ -68,14 +68,49 @@ def units(endpoint=None, midpoint=None):
 
 
 @_copied
-def overview(version, endpoints=ENDPOINTS_MAIN):
-    """(mgroups, columns_data, columns_errdata) of the main scenarios."""
+def overview(version, endpoints=ENDPOINTS_MAIN, scen_year=tuple(SCEN_YEAR)):
+    """(mgroups, columns_data, columns_errdata) of the given scenario-years ('<label> - <year>')."""
     data = load_dataset("overview_main", version)
     errdata_harmonized = load_dataset("overview_MC", version)
+    for name, ddict in (("overview_main", data), ("overview_MC", errdata_harmonized)):
+        missing = sorted({" - ".join(sy.split(" - ")[:-1]) for sy in scen_year} - set(ddict))
+        if missing:
+            raise KeyError(f"Labels {missing} not in dataset {name} of version {version} "
+                           "(the -low/-high variants are available from v11 on).")
     mgroups = get_endpoint_method_groups(data[LABELS[0]], list(endpoints))
-    columns_data = get_columnsdata(data, SCEN_YEAR)
-    columns_errdata = get_columnsdata(errdata_harmonized, SCEN_YEAR)
+    columns_data = get_columnsdata(data, list(scen_year))
+    columns_errdata = get_columnsdata(errdata_harmonized, list(scen_year))
     return mgroups, columns_data, columns_errdata
+
+
+def endpoint_overview_figure(version, scen_year, ticklabels, tickrotation=0):
+    """Layout of main figure 2: endpoints by midpoint (left), PM / human toxicity / land use in detail (right).
+    Returns (fig, ep_shares, mp_shares)."""
+    mgroups, columns_data, columns_errdata = overview(version, ENDPOINTS_MAIN, tuple(scen_year))
+
+    endpoints_plot = ["human health", "ecosystem quality"]
+    p = 3.6
+    detail_midpoints = ["particulate matter formation",
+                        "human toxicity", "land use"]
+    endpoint_scaling = {"human health": 1e-06, "ecosystem quality": 1e-03}
+    midpoint_scaling = {"particulate matter formation": 1e-06, "human toxicity": 1e-06, "land use": 1e-03}
+
+    with units(endpoint={"human health": "mil. DALY", "ecosystem quality": "species loss (thousands)"},
+               midpoint={"particulate matter formation": "mil. DALY", "human toxicity": "mil. DALY",
+                         "land use": "species loss (thousands)"}):
+        fig = plt.figure(layout="constrained", figsize=(12, 8))
+        subfigs = fig.subfigures(1, 2, wspace=0, width_ratios=[0.3, 0.7])
+
+        ep_shares = endpoint_stackplots(columns_data, subfigs[0], endpoints_plot,
+                                        mgroups, scen_year, ticklabels, scalings=endpoint_scaling,
+                                        errdata=columns_errdata, tickrotation=tickrotation, return_shares=True)
+        mp_shares = midpoint_stackplots(columns_data, subfigs[1], detail_midpoints,
+                                        scen_year, ticklabels, errdata=columns_errdata,
+                                        scalings=midpoint_scaling, p=p, legend_y_offset=-0.01,
+                                        tickrotation=tickrotation, return_shares=True,
+                                        )
+    label_axes(fig.get_axes())
+    return fig, ep_shares, mp_shares
 
 
 @_copied
@@ -87,6 +122,50 @@ def metals(version):
     cdata_metalsErr = get_columnsdata(metaldataErr_harmonized, SCEN_YEAR, add_midpoints=False, add_metals=True)
     allmetals = cdata_metals["metal"].unique()
     return cdata_metals, cdata_metalsErr, allmetals
+
+
+# NZ and NZ-SCI with low, central and high uptake (labels -low/-high exist from v11 on)
+UPTAKE_SCEN_YEAR = [
+    "1.5deg_base - 2050",
+    "1.5deg_intervs-low - 2050",
+    "1.5deg_intervs - 2050",
+    "1.5deg_intervs-high - 2050",
+]
+UPTAKE_TICKLABELS = ["NZ", "low", "central", "high"]
+UPTAKE_TITLE = "Impacts in 2050: NZ, and NZ-SCI with low, central and high uptake of the interventions"
+
+
+def uptake_style(fig, small_ticks=False):
+    """Explanatory title for the uptake variants; optionally smaller x tick labels (narrow panels)."""
+    if small_ticks:
+        for ax in fig.get_axes():
+            ax.tick_params(axis="x", labelsize=8)
+    if fig.get_layout_engine() is None:
+        # without constrained layout, place the title just above the top panels
+        top = max(ax.get_position().y1 for ax in fig.get_axes())
+        fig.suptitle(UPTAKE_TITLE, y=top + 0.035)
+    else:
+        fig.suptitle(UPTAKE_TITLE)
+
+
+def midpoints_figure(version, endpoint, midpoints, scaling, ylabel, scen_year=SCEN_YEAR, ticklabels=TICKLABELS):
+    """Layout of the ED midpoint figures: all given midpoints of one endpoint by temporal scope,
+    sector and activity category."""
+    mgroups, columns_data, columns_errdata = overview(version, ENDPOINTS_ED, tuple(scen_year))
+
+    ic_filter = ["endpoint", endpoint]
+    ic_mask = ["total"]
+    p = 4
+    scalings = {mp: scaling for mp in midpoints}
+
+    fig = plt.figure(figsize=(12, 13))
+    midpoint_stackplots(columns_data, fig, midpoints,
+                        scen_year, ticklabels, errdata=columns_errdata, fallback_unit=None, p=p,
+                        ic_filter=ic_filter, ic_mask=ic_mask, legend_y_offset=0.04, scalings=scalings,
+                        legend_lw=30, tickrotation=0)
+    label_axes(fig.get_axes())
+    fig.supylabel(ylabel)
+    return fig
 
 
 # --- individual interventions (waterfall figures) -----------------------------
