@@ -14,9 +14,6 @@ analysis/pathways_temp
 data/remind_runs
 analysis/output
 
-# agents
-CLAUDE.md
-AGENTS.md
 # plot-ready cache and local cluster settings
 analysis/cache
 analysis/config/cluster.yml

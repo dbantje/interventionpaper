@@ -1,0 +1,103 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## Purpose
+
+Research code for the paper "Targeted interventions can ensure environmental co-benefits from energy decarbonization". REMIND scenarios are converted to prospective LCA databases with Premise; scenario-wide impacts are then computed with Pathways. There is no package, test suite, or linter. The project consists of a pipeline of scripts plus plotting notebooks.
+
+The raw data are produced on the cluster by a pipeline that is **not** managed by git. Steps 00–02 in this repository are a condensed version of that pipeline. In practice, this repository is used mainly to process raw results into a cache and to plot them.
+
+## Working rules
+
+- **No git operations** (add, commit, branch, push, tags, PRs). The user does all git work.
+- Never delete or overwrite raw data (`analysis/output/`, `data/remind_runs/`, cluster folders). Rename them only temporarily for tests, and restore them afterwards.
+
+## Environment
+
+- Python 3.11 (`conda create --name ENV python=3.11.10 pip`, then `pip install -r requirements.txt`).
+- `premise` and `pathways` are installed from **forks** (`dbantje/premise@interventionpaper_v10`, `dbantje/pathways@interventionpaper`), pinned to branches, not commits. Features used here (e.g. `intervention_scenarios`, `shares_adjustments`, `gains_masks`, `classification_system="interventionpaper"`, `deterministic_categories`) exist only in these forks. Upstream documentation may not match.
+- Steps 00–02 require an ecoinvent 3.10.1 license (cutoff). Brightway project name: `scenarioLCA_3.10.1`.
+- On the local Windows machine, `python` is not on PATH in Git Bash. For the cache and plotting steps, use `~/.conda/envs/mainenv/python.exe` and `~/.conda/envs/mainenv/Scripts/jupyter-nbconvert.exe`. This environment has pandas, pyarrow, seaborn, yaml and nbconvert, but not premise or pathways.
+
+## Pipeline
+
+All scripts in `analysis/` use paths relative to `analysis/` (`config/`, `output/`, `cache/`, `../data/`). **Run them with `analysis/` as the working directory.** `fetch_data.py` is the exception: run it from the repository root.
+
+| Step | Command | Role |
+|---|---|---|
+| Data | `python fetch_data.py --source cluster\|zenodo [--version V] [--raw]` (repo root) | Without `--raw`: copies the cache to `analysis/cache/<version>/`. Cluster: via scp from `remote_cache` in git-ignored `analysis/config/cluster.yml` (template `cluster.example.yml`); without `--version`, all versions. Zenodo: cache DOI (`CACHE_ZENODO_DOI`) not yet set. With `--raw` (Zenodo only): REMIND `.mif` files to `data/remind_runs/`, Pathways results to `analysis/output/` |
+| 00 | `python 00_setup_ecoinvent.py` | Imports ecoinvent into Brightway (credentials hard-coded as placeholders) |
+| 01 | `python 01_run_premise_from_config.py [--config ...] [--years 2025,2050] [--clear_inventory_cache]` | One Premise `PathwaysDataPackage` per row of `config/premise_config_v10.csv` → `output/<title>_<timestamp>/pathways_datapackage.zip` |
+| 02 | `python 02_prepare_and_run_pathways.py` | Four passes of `helpers/generate_pathways_config.py` + `helpers/02_run_pathways_from_config.py`: main methods, metals, MC, metals MC (suffixes `main`, `metals`, `MC`, `metalsMC`) |
+| Cache | `python build_cache.py --version V [--output-root R \| --output-folder F] [--remind-folder M] [--config-dir C] [--expected-files N] [--only DATASET ...] [--cache-root CR]` | Reduces raw results to plot-ready parquet files in `cache/<version>/` via `get_plotting_data` / `harmonize_errordata`. Takes about 1 min and produces about 7 MB for v10 (raw data: about 800 MB) |
+| 03 | `03a_main_plots.ipynb`, `03b_extended_data_plots.ipynb`, `03c_SI_plots.ipynb` | Figures. Read **only** the cache, never the raw data. Version selected by `CACHE_VERSION` in the first cell. Figures saved to `figures/<version>/` |
+
+To reproduce figures only, fetch the cache and run step 03. Skip steps 00–02.
+
+## Cache (`analysis/helpers/cache.py`, `analysis/build_cache.py`)
+
+- One cache per data version: `cache/<version>/` contains
+  - `<dataset>.parquet`
+  - `manifest.json`: version, host, build commit, settings, raw-data/REMIND/config paths, source folder per dataset, SHA-256 of config files, missing datasets
+  - `config/`: snapshot of the configuration files (`CONFIG_SNAPSHOT`: variable list, methods, deterministic categories, `premise_config*.csv`) taken from `--config-dir`
+- Datasets:
+  - `overview_main`, `overview_MC`, `metals`, `metals_MC` (labels `NPi`, `1.5deg_base`, `1.5deg_intervs`; MC data already harmonized)
+  - `interventions_2050` (all scenarios, 2050 only; 03a selects `needed_scens`)
+  - `remind_world` (REMIND `*_feedstock.mif`, World region)
+- API:
+  - `load_dataset(name, version)` returns the same `{label: DataFrame}` dict as `get_plotting_data`, so the downstream functions in `data_processing.py` work on either.
+  - `load_frame` returns plain DataFrames.
+  - `load_config(name, version)` reads the config snapshot. Notebooks take the variable list from it, **not** from `config/`.
+  - `save_figure(fig, name, version)`.
+  - Plot-style files (`PE_plotstyles.csv`) belong to the plotting code and stay in `config/`.
+- Datasets without complete results are skipped with a warning, and stale files of that dataset are removed. Notebooks then fail with an error that lists the available versions and the fetch/build command.
+- New data needed by a notebook: add the dataset to `build_cache.py`, then load it in the notebook. Processing settings live in `SETTINGS` in `build_cache.py` (`use_adapted_pm/cc`; `expected_no_of_result_files`, overridden by `--expected-files`).
+
+## Scenario folders and labels (`helpers/data_processing.py`)
+
+- Folder names follow `<scenario>_<YYYYMMDD>_<HHMMSS>` (`split_scenario_folder`). Each folder contains `results_<suffix>/` with parquet chunk files (`.gzip`).
+- `build_lbl2fp` matches the main scenarios by exact name (`MAIN_SCENARIO_LABELS`), so that variants such as `...-all-interventions-high/-low` get their own labels. Other labels: `"<intervention> - <level>"` (`central` if there is no level suffix), or the scenario name without `SSP2-PkBudg750-` when `include_level=False`.
+- Several folders for one label are resolved by `find_result_folder`, which takes the newest folder (by timestamp) whose `results_<suffix>` contains the expected number of files. The local `output/` contains incomplete 20260530 duplicates of the three main scenarios, so the 20260529 folders are used.
+
+## Versioning
+
+- Data versions (`v10`, `v11`, ...) are defined by the cluster pipeline. In this repository they appear only as cache/figure versions and `CACHE_VERSION`. Git tags here are for code releases (Zenodo) only, not for data versions.
+- `v10`: local `analysis/output/` (flat, no version subfolder; corresponds to Zenodo raw data), 53 result files per folder. Build with `python build_cache.py --version v10 --output-folder output`.
+- `v11`: cluster, 89 scenario folders including `-high`/`-low` variants, 54 result files per folder, additional `results_region`, **no `results_metals*`** (the metals cells in 03b fail for v11).
+- Fork states of Premise/Pathways and descriptions of the changes per data version are not recorded in this repository.
+
+## Cluster
+
+- `ssh hpc` (alias). Working directory `/p/projects/ariadne/scenarioLCA/` (not a git repository): raw data `output/<version>/`, REMIND `remind_runs/custom_<version>/`, configs `config/`. Login prints module-load error messages; filter them out. Use `ssh -o BatchMode=yes`. Access may fail without VPN.
+- Inspect the cluster with read-only commands only. `build_cache.py` is run by the user in a separate clone of this repository on the cluster:
+  ```
+  python build_cache.py --version v11 --output-root /p/projects/ariadne/scenarioLCA/output \
+      --remind-folder /p/projects/ariadne/scenarioLCA/remind_runs/custom_v11 \
+      --config-dir <config folder used for v11> --expected-files 54
+  ```
+  `remote_cache` in `cluster.yml` must point to `<clone>/analysis/cache` (still a placeholder).
+
+## Testing changes
+
+There are no tests. Check changes as follows:
+1. Rebuild the cache into a temporary root (`--cache-root _tmpcache`) and compare it with `cache/v10` (`pd.testing.assert_frame_equal`, including label order).
+2. Rename `analysis/output` and `data/remind_runs` temporarily, execute the notebooks with `jupyter nbconvert --to notebook --execute` on temporary copies with `CACHE_VERSION = "v10"` (v11 is not available locally), and restore the folders.
+
+## Key configuration (`analysis/config/`)
+
+- `premise_config_v10.csv` (`;`-separated, `#` comments): one scenario per row. `start=1` enables a row. `interventions` and `shares_adjustments` use the syntax `name:scen,name:scen` or `all:scen`. Valid intervention names are listed in `ALL_INTERVENTIONS` in `01_run_premise_from_config.py`. Share groups and scenarios (`frozen/low/central/high/intervention`) come from `adjusted_secondary_shares.csv`.
+- `pathways_config_generated.csv` is **generated** by `helpers/generate_pathways_config.py`, which scans every `output/*` folder containing `pathways_datapackage.zip`. Do not edit it by hand.
+- `selected_methods.yml` contains the LCIA method lists (`main_methods`, `metal_methods`). `pathways_variable_list.yml` lists the REMIND variables. `deterministic_categories.yml` assigns methods to the activity categories run without uncertainty in MC mode.
+- These files change between data versions. The version-specific copy is the snapshot in `cache/<version>/config/`.
+
+## Destructive behaviour
+
+`helpers/02_run_pathways_from_config.py` performs the following deletions:
+- wipes the existing `results_<suffix>/` folder next to each datapackage,
+- clears the Pathways cache directory,
+- **deletes the datapackage** (`rmtree(p.data.base_path)`) after each run.
+
+Regenerating datapackages with step 01 is slow. Keep copies before rerunning step 02.
+
+`data/remind_runs/`, `analysis/output/`, `analysis/cache/`, `analysis/figures/`, `analysis/config/cluster.yml`, `analysis/export/`, `analysis/pathways_temp/` and `CLAUDE.md` itself are git-ignored.
