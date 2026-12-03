@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Purpose
 
-Research code for the paper "Targeted interventions can ensure environmental co-benefits from energy decarbonization". REMIND scenarios are converted to prospective LCA databases with Premise; scenario-wide impacts are then computed with Pathways. There is no package, test suite, or linter. The project consists of a pipeline of scripts plus plotting notebooks.
+Research code for the paper "Targeted interventions can ensure environmental co-benefits from energy decarbonization". REMIND scenarios are converted to prospective LCA databases with Premise; scenario-wide impacts are then computed with Pathways. There is no package, test suite, or linter. The project consists of a pipeline of scripts plus plotting scripts (`analysis/plot.py`, `analysis/plots/`).
 
 The raw data are produced on the cluster by a pipeline that is **not** managed by git. Steps 00–02 in this repository are a condensed version of that pipeline. In practice, this repository is used mainly to process raw results into a cache and to plot them.
 
@@ -18,7 +18,7 @@ The raw data are produced on the cluster by a pipeline that is **not** managed b
 - Python 3.11 (`conda create --name ENV python=3.11.10 pip`, then `pip install -r requirements.txt`).
 - `premise` and `pathways` are installed from **forks** (`dbantje/premise@interventionpaper_v10`, `dbantje/pathways@interventionpaper`), pinned to branches, not commits. Features used here (e.g. `intervention_scenarios`, `shares_adjustments`, `gains_masks`, `classification_system="interventionpaper"`, `deterministic_categories`) exist only in these forks. Upstream documentation may not match.
 - Steps 00–02 require an ecoinvent 3.10.1 license (cutoff). Brightway project name: `scenarioLCA_3.10.1`.
-- On the local Windows machine, `python` is not on PATH in Git Bash. For the cache and plotting steps, use `~/.conda/envs/mainenv/python.exe` and `~/.conda/envs/mainenv/Scripts/jupyter-nbconvert.exe`. This environment has pandas, pyarrow, seaborn, yaml and nbconvert, but not premise or pathways.
+- On the local Windows machine, `python` is not on PATH in Git Bash. For the cache and plotting steps, use `~/.conda/envs/mainenv/python.exe`. This environment has pandas, pyarrow, seaborn, yaml and PIL, but not premise or pathways.
 
 ## Pipeline
 
@@ -31,7 +31,7 @@ All scripts in `analysis/` use paths relative to `analysis/` (`config/`, `output
 | 01 | `python 01_run_premise_from_config.py [--config ...] [--group G ...] [--years 2025,2050] [--clear_inventory_cache]` | One Premise `PathwaysDataPackage` per row of `config/premise_config.csv` (all rows, or only the rows of the given `group`s) → `output/<title>_<timestamp>/pathways_datapackage.zip`. Not tested locally (premise not installed) |
 | 02 | `python 02_prepare_and_run_pathways.py` | Four passes of `helpers/generate_pathways_config.py` + `helpers/02_run_pathways_from_config.py`: main methods, metals, MC, metals MC (suffixes `main`, `metals`, `MC`, `metalsMC`) |
 | Cache | `python build_cache.py --version V [--output-root R \| --output-folder F] [--remind-folder M] [--remind-suffix S] [--config-dir C] [--expected-files N] [--expected-region-files N] [--only DATASET ...] [--cache-root CR]` | Reduces raw results to plot-ready parquet files in `cache/<version>/` via `get_plotting_data` / `harmonize_errordata`. Takes about 1 min and produces about 7 MB for v10 (raw data: about 800 MB) |
-| 03 | `03a_main_plots.ipynb`, `03b_extended_data_plots.ipynb`, `03c_SI_plots.ipynb` | Figures. Read **only** the cache, never the raw data. Version selected by `CACHE_VERSION` in the first cell. Figures saved as `figures/<name>_<version>.png` (PDF on request via `formats`) (all versions in one folder) |
+| 03 | `python plot.py --version V [V ...] [--group main\|ed\|si \| --only FIGURE ...] [--stats] [--show] [--list]` | Figures. Read **only** the cache, never the raw data. One module per figure in `plots/` (see below). Figures saved as `figures/<name>_<version>.png` (PDF on request via `formats` of `save_figure`; all versions in one folder) |
 
 To reproduce figures only, fetch the cache and run step 03. Skip steps 00–02.
 
@@ -43,18 +43,26 @@ To reproduce figures only, fetch the cache and run step 03. Skip steps 00–02.
   - `config/`: snapshot of the configuration files (`CONFIG_SNAPSHOT`: variable list, methods, deterministic categories, `premise_config*.csv`) taken from `--config-dir`
 - Datasets:
   - `overview_main`, `overview_MC`, `metals`, `metals_MC` (`OVERVIEW_LABELS`: `NPi`, `1.5deg_base`, `1.5deg_intervs`, `1.5deg_intervs-low`, `1.5deg_intervs-high`; MC data already harmonized). Labels without complete results are skipped and listed under `missing_labels` in the manifest; MC datasets only contain labels that have both deterministic and MC results, and pass `validate_mc` (identical impact categories in deterministic and MC results, all harmonized values finite); failing labels are listed under `invalid_labels` in the manifest
-  - `regional` (not yet used in notebooks): regionalized results (`results_region`, one file per chunk and REMIND region) of the `OVERVIEW_LABELS` scenarios, columns `IAM location` (ecoinvent location of the impact, mapped to a REMIND region or `World` with `premise.geomap.Geomap("remind")`), `region` (demand region), `impact_category`, `year`, `value`. Built with `aggregate_per_file=True` (each of the 648 files is aggregated directly after reading, to limit memory). **Needs premise in the build environment**; without premise, the dataset is skipped with a warning. Expected files: `--expected-region-files`, default 12 × `--expected-files`. The location mapping is stored as frame `regional_location_mapping`. Derived from `dev/test_geomapping.ipynb`
-  - `interventions_2050` (all scenarios including the low/high variants, 2050 only; 03a selects `needed_scens`)
+  - `regional` (not yet used in figures): regionalized results (`results_region`, one file per chunk and REMIND region) of the `OVERVIEW_LABELS` scenarios, columns `IAM location` (ecoinvent location of the impact, mapped to a REMIND region or `World` with `premise.geomap.Geomap("remind")`), `region` (demand region), `impact_category`, `year`, `value`. Built with `aggregate_per_file=True` (each of the 648 files is aggregated directly after reading, to limit memory). **Needs premise in the build environment**; without premise, the dataset is skipped with a warning. Expected files: `--expected-region-files`, default 12 × `--expected-files`. The location mapping is stored as frame `regional_location_mapping`. Derived from `dev/test_geomapping.ipynb`
+  - `interventions_2050` (all scenarios including the low/high variants, 2050 only; `plots/common.py: interventions` selects the scenarios of the waterfall sequences)
   - `remind_world` (REMIND files ending in `--remind-suffix`, default `_w_redistribution.mif` (v11); v10 needs `_feedstock.mif`; World region)
 - API:
   - `load_dataset(name, version)` returns the same `{label: DataFrame}` dict as `get_plotting_data`, so the downstream functions in `data_processing.py` work on either.
   - `load_frame` returns plain DataFrames.
-  - `load_config(name, version)` reads the config snapshot; `load_premise_config(version)` and `remind_scenarios(titles, version)` read the premise config snapshot. Notebooks take the variable list from it, **not** from `config/`.
+  - `load_config(name, version)` reads the config snapshot; `load_premise_config(version)` and `remind_scenarios(titles, version)` read the premise config snapshot. Figure code takes configuration from the snapshot, **not** from `config/`.
   - `save_figure(fig, name, version)`.
   - Plot-style files (`PE_plotstyles.csv`) belong to the plotting code and stay in `config/`.
 - Scenario check (`check_scenarios` in `build_cache.py`): the scenario folders are compared with the titles in the single `premise_config*.csv` of `--config-dir`. Configured scenarios without folder and folders without config entry are reported and recorded in the manifest (`scenario_check`); the configured scenarios are also the expected labels of `interventions_2050` (`missing_labels`). Warnings only. With the current (v11) `config/premise_config.csv`, a v10 build reports the 74 low/high variants as missing, which is expected.
-- Datasets without complete results are skipped with a warning, and stale files of that dataset are removed. Notebooks then fail with an error that lists the available versions and the fetch/build command.
-- New data needed by a notebook: add the dataset to `build_cache.py`, then load it in the notebook. Processing settings live in `SETTINGS` in `build_cache.py` (`use_adapted_pm/cc`; `expected_no_of_result_files`, overridden by `--expected-files`).
+- Datasets without complete results are skipped with a warning, and stale files of that dataset are removed. Figures that need such a dataset then fail with an error that lists the available versions and the fetch/build command.
+- New data needed by a figure: add the dataset to `build_cache.py`, then load it in `plots/common.py` (or in the figure module). Processing settings live in `SETTINGS` in `build_cache.py` (`use_adapted_pm/cc`; `expected_no_of_result_files`, overridden by `--expected-files`).
+
+## Figures (`analysis/plot.py`, `analysis/plots/`)
+
+- `plots/__init__.py`: `GROUPS` (`main`: `fig*`, `ed`: `ED_*`, `si`: `SI_*`) and `FIGURES`. Module name = figure file name.
+- Each figure module defines `make(version) -> (fig, tables)`; `tables` is a dict of DataFrames/Series with the numbers quoted in the manuscript (fig1, fig2, `SI_remind_final_energy`, `SI_remind_biomass`), printed and saved to `figures/stats/` with `--stats`. Modules run alone with `python -m plots.<name> --version V`.
+- `plots/common.py`: path setup for `helpers/`, constants (`BASEYEAR`, `SCEN_YEAR`, `TICKLABELS`, `MAIN_RUNS`, waterfall sequences), cached loaders per version (`overview`, `metals`, `interventions`, `remind`, `pe_data`; they return deep copies, so figures cannot change each other's data), shared figure code (`waterfall_figure`, `stacked_area_figure`), and `units(...)`, which updates `ENDPOINT2UNIT`/`MIDPOINT2UNIT` of `plotting_functions` only temporarily. The figures therefore do not depend on the order in which they run.
+- `plot.py` uses the Agg backend (unless `--show`), closes each figure, continues after a failing figure and returns exit code 1 at the end.
+- New figure: add a module with `make(version)` and its name to `GROUPS`.
 
 ## Scenario folders and labels (`helpers/data_processing.py`)
 
@@ -65,9 +73,9 @@ To reproduce figures only, fetch the cache and run step 03. Skip steps 00–02.
 
 ## Versioning
 
-- Data versions (`v10`, `v11`, ...) are defined by the cluster pipeline. In this repository they appear only as cache/figure versions and `CACHE_VERSION`. Git tags here are for code releases (Zenodo) only, not for data versions.
+- Data versions (`v10`, `v11`, ...) are defined by the cluster pipeline. In this repository they appear only as cache/figure versions and `--version` of `plot.py`. Git tags here are for code releases (Zenodo) only, not for data versions.
 - `v10`: local `analysis/output/` (flat, no version subfolder; corresponds to Zenodo raw data), 53 result files per folder. Build with `python build_cache.py --version v10 --output-folder output --expected-files 53 --remind-suffix _feedstock.mif` (the defaults are set for v11).
-- `v11`: cluster, scenario folders including `-low`/`-high` variants, 54 result files per folder, additional `results_region`. Complete `results_region` (648 files = 54 chunks × 12 regions) for all five main runs (as of 2026-12-03); MC of `all-interventions-low` is now complete as well. The premise runs used REMIND `*_w_redistribution.mif` (`--remind-suffix _w_redistribution.mif`), and the intervention scenarios use other REMIND scenarios than v10 (e.g. `lowbio110EJ-1stgenlim0p6EJ`). 03c takes these names from the config snapshot (`remind_scenarios(MAIN_RUNS, CACHE_VERSION)` in `helpers/cache.py`, based on the `filepath` column).
+- `v11`: cluster, scenario folders including `-low`/`-high` variants, 54 result files per folder, additional `results_region`. Complete `results_region` (648 files = 54 chunks × 12 regions) for all five main runs (as of 2026-12-03); MC of `all-interventions-low` is now complete as well. The premise runs used REMIND `*_w_redistribution.mif` (`--remind-suffix _w_redistribution.mif`), and the intervention scenarios use other REMIND scenarios than v10 (e.g. `lowbio110EJ-1stgenlim0p6EJ`). The REMIND figures take these names from the config snapshot (`remind_scenarios(MAIN_RUNS, version)` in `helpers/cache.py`, called in `plots/common.py: remind`, based on the `filepath` column).
 - The v11 cache rebuilt on 2026-12-03 (16:13) has valid `metals`/`metals_MC` (20 RELICS metal categories); all 15 figures are produced. It was built with commit 60dbee3, so its manifest has no `scenario_check`/`invalid_labels` yet (the cluster clone does not have the later uncommitted changes).
 - Fork states of Premise/Pathways and descriptions of the changes per data version are not recorded in this repository.
 
@@ -87,7 +95,7 @@ To reproduce figures only, fetch the cache and run step 03. Skip steps 00–02.
 
 There are no tests. Check changes as follows:
 1. Rebuild the cache into a temporary root (`--cache-root _tmpcache`) and compare it with `cache/v10` (`pd.testing.assert_frame_equal`, including label order).
-2. Rename `analysis/output` and `data/remind_runs` temporarily, execute the notebooks with `jupyter nbconvert --to notebook --execute` on temporary copies with `CACHE_VERSION = "v10"` (v11 is not available locally), and restore the folders.
+2. Figures: copy the current `figures/*.png` to a temporary reference folder, rename `analysis/output` and `data/remind_runs` temporarily, run `python plot.py --version v10 v11 --stats`, restore the folders, and compare each PNG with its reference pixel by pixel (PIL + numpy; the refactoring from notebooks to scripts gave identical pixels). `cache/v11` is available locally once fetched.
 
 ## Key configuration (`analysis/config/`)
 

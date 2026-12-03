@@ -267,7 +267,7 @@ def main():
                 missing_labels[name] = absent
                 print(f"WARNING: dataset {name} lacks labels {absent}.")
         if not data:
-            # remove a stale file from an earlier build, so that notebooks fail clearly
+            # remove a stale file from an earlier build, so that figures that need it fail clearly
             stale = os.path.join(version_dir(version, cache_root), f"{name}.parquet")
             if os.path.exists(stale):
                 os.remove(stale)
