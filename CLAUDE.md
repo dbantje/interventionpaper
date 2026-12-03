@@ -31,7 +31,7 @@ All scripts in `analysis/` use paths relative to `analysis/` (`config/`, `output
 | 01 | `python 01_run_premise_from_config.py [--config ...] [--group G ...] [--years 2025,2050] [--clear_inventory_cache]` | One Premise `PathwaysDataPackage` per row of `config/premise_config.csv` (all rows, or only the rows of the given `group`s) → `output/<title>_<timestamp>/pathways_datapackage.zip`. Not tested locally (premise not installed) |
 | 02 | `python 02_prepare_and_run_pathways.py` | Four passes of `helpers/generate_pathways_config.py` + `helpers/02_run_pathways_from_config.py`: main methods, metals, MC, metals MC (suffixes `main`, `metals`, `MC`, `metalsMC`) |
 | Cache | `python build_cache.py --version V [--output-root R \| --output-folder F] [--remind-folder M] [--remind-suffix S] [--config-dir C] [--expected-files N] [--expected-region-files N] [--only DATASET ...] [--cache-root CR]` | Reduces raw results to plot-ready parquet files in `cache/<version>/` via `get_plotting_data` / `harmonize_errordata`. Takes about 1 min and produces about 7 MB for v10 (raw data: about 800 MB) |
-| 03 | `03a_main_plots.ipynb`, `03b_extended_data_plots.ipynb`, `03c_SI_plots.ipynb` | Figures. Read **only** the cache, never the raw data. Version selected by `CACHE_VERSION` in the first cell. Figures saved to `figures/<version>/` |
+| 03 | `03a_main_plots.ipynb`, `03b_extended_data_plots.ipynb`, `03c_SI_plots.ipynb` | Figures. Read **only** the cache, never the raw data. Version selected by `CACHE_VERSION` in the first cell. Figures saved as `figures/<name>_<version>.png` (PDF on request via `formats`) (all versions in one folder) |
 
 To reproduce figures only, fetch the cache and run step 03. Skip steps 00–02.
 

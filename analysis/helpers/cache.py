@@ -116,12 +116,12 @@ def load_config(name, version, cache_root=CACHE_ROOT):
         return f.read()
 
 
-def save_figure(fig, name, version, figure_root=FIGURE_ROOT, formats=("png", "pdf"), dpi=300):
-    """Save a figure as <figure_root>/<version>/<name>.<format> for comparison between versions."""
-    outdir = os.path.join(figure_root, version)
-    os.makedirs(outdir, exist_ok=True)
+def save_figure(fig, name, version, figure_root=FIGURE_ROOT, formats=("png",), dpi=300):
+    """Save a figure as <figure_root>/<name>_<version>.<format>; all versions share one folder,
+    so the same figure of two versions sorts next to each other."""
+    os.makedirs(figure_root, exist_ok=True)
     for fmt in formats:
-        fig.savefig(os.path.join(outdir, f"{name}.{fmt}"), dpi=dpi, bbox_inches="tight")
+        fig.savefig(os.path.join(figure_root, f"{name}_{version}.{fmt}"), dpi=dpi, bbox_inches="tight")
 
 
 def load_premise_config(version, cache_root=CACHE_ROOT):

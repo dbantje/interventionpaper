@@ -113,7 +113,7 @@ With the cache in `analysis/cache/<version>/` and `CACHE_VERSION` set accordingl
 - `03b_extended_data_plots.ipynb`
 - `03c_SI_plots.ipynb`
 
-The figures are saved to `analysis/figures/<version>/` (PNG and PDF), which allows a direct comparison between data versions.
+The figures are saved as `analysis/figures/<name>_<version>.png` (other formats via the `formats` argument of `save_figure`). All versions share one folder, so the same figure of different versions appears side by side.
 
 
 ## How to cite this work
