@@ -22,3 +22,4 @@ analysis/output
 analysis/cache
 analysis/config/cluster.yml
 analysis/figures
+analysis/logs

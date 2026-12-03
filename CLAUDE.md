@@ -90,6 +90,7 @@ To reproduce figures only, fetch the cache and run step 03. Skip steps 00–02.
       --remind-suffix _w_redistribution.mif \
       --config-dir <config folder used for v11> --expected-files 54
   ```
+  As a Slurm job: `mkdir -p logs; sbatch submit_build_cache.sh <same arguments>` in `analysis/` (account `remind-r`, qos `short`, conda env `scenarioLCA`, logs in `analysis/logs/`, git-ignored).
   `remote_cache` in `cluster.yml` must point to `<clone>/analysis/cache` (still a placeholder).
 
 ## Testing changes
