@@ -31,13 +31,13 @@ from cache import CACHE_ROOT, config_dir, read_manifest, version_dir, save_datas
 SETTINGS = {
     "use_adapted_pm": True,
     "use_adapted_cc": True,
-    "expected_no_of_result_files": 53,
+    "expected_no_of_result_files": 54,
 }
 # main scenarios plus the low/high adoption variants of the intervention scenario (from v11 on)
 OVERVIEW_LABELS = ["NPi", "1.5deg_base", "1.5deg_intervs", "1.5deg_intervs-low", "1.5deg_intervs-high"]
 REMIND_YEARS = [2005, 2010, 2015, 2020, 2025, 2030, 2035, 2040, 2045, 2050,
                 2055, 2060, 2070, 2080, 2090, 2100]
-REMIND_SUFFIX = "_feedstock.mif"
+REMIND_SUFFIX = "_w_redistribution.mif"
 # configuration files stored with each cache version (glob patterns, relative to --config-dir)
 CONFIG_SNAPSHOT = ["pathways_variable_list.yml", "selected_methods.yml",
                    "deterministic_categories.yml", "premise_config*.csv"]
