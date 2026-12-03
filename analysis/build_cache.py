@@ -33,7 +33,8 @@ SETTINGS = {
     "use_adapted_cc": True,
     "expected_no_of_result_files": 53,
 }
-OVERVIEW_LABELS = ["NPi", "1.5deg_base", "1.5deg_intervs"]
+# main scenarios plus the low/high adoption variants of the intervention scenario (from v11 on)
+OVERVIEW_LABELS = ["NPi", "1.5deg_base", "1.5deg_intervs", "1.5deg_intervs-low", "1.5deg_intervs-high"]
 REMIND_YEARS = [2005, 2010, 2015, 2020, 2025, 2030, 2035, 2040, 2045, 2050,
                 2055, 2060, 2070, 2080, 2090, 2100]
 REMIND_SUFFIX = "_feedstock.mif"
@@ -76,15 +77,21 @@ def build_overview(output_folder, mapping, resultsfolder, mc_resultsfolder, data
                                   datacols=datacols)
     errdata, mc_folders = pathways_data(output_folder, mapping, OVERVIEW_LABELS, mc_resultsfolder,
                                         datacols=mc_datacols)
-    if not data or not errdata:
-        return (data, folders), ({}, mc_folders)
-    return (data, folders), (harmonize_errordata(data, errdata), mc_folders)
+    # MC results are harmonized to the deterministic totals, so both must exist for a label
+    common = [lbl for lbl in data if lbl in errdata]
+    for lbl in sorted(set(data) ^ set(errdata)):
+        print(f"WARNING: {lbl} has only {'deterministic' if lbl in data else 'MC'} results "
+              f"({resultsfolder}/{mc_resultsfolder}); not included in the MC dataset.")
+    harmonized = harmonize_errordata({lbl: data[lbl] for lbl in common},
+                                     {lbl: errdata[lbl] for lbl in common}) if common else {}
+    mc_folders = {lbl: f for lbl, f in mc_folders.items() if lbl in common}
+    return (data, folders), (harmonized, mc_folders)
 
 
-def build_remind_world(remind_folder):
+def build_remind_world(remind_folder, suffix=REMIND_SUFFIX):
     dflist, files = [], []
     for fp in sorted(os.listdir(remind_folder)):
-        if fp.endswith(REMIND_SUFFIX):
+        if fp.endswith(suffix):
             df = pd.read_csv(os.path.join(remind_folder, fp), sep=";")
             df = df[df["Region"] == "World"]
             cols = ["Scenario", "Variable"] + [str(y) for y in REMIND_YEARS]
@@ -94,7 +101,7 @@ def build_remind_world(remind_folder):
             dflist.append(df)
             files.append(os.path.join(remind_folder, fp))
     if not dflist:
-        raise FileNotFoundError(f"No *{REMIND_SUFFIX} files in {remind_folder}.")
+        raise FileNotFoundError(f"No *{suffix} files in {remind_folder}.")
     return pd.concat(dflist, ignore_index=True), files
 
 
@@ -116,6 +123,9 @@ def main():
     parser.add_argument("--output-folder", default=None,
                         help="Folder with Pathways results; overrides <output-root>/<version>.")
     parser.add_argument("--remind-folder", default="../data/remind_runs", help="Folder with REMIND .mif files.")
+    parser.add_argument("--remind-suffix", default=REMIND_SUFFIX,
+                        help=f"File-name ending of the REMIND files to read. Default: {REMIND_SUFFIX} "
+                             "(v11 runs used _w_redistribution.mif).")
     parser.add_argument("--cache-root", default=CACHE_ROOT, help=f"Cache root folder. Default: {CACHE_ROOT}.")
     parser.add_argument("--config-dir", default="config",
                         help="Folder with the configuration files used for this version "
@@ -137,8 +147,14 @@ def main():
     config_hashes = snapshot_configs(args.config_dir, version, cache_root)
     sources = {}
     missing = []
+    missing_labels = {}
 
-    def store(name, data, folders):
+    def store(name, data, folders, requested=None):
+        if requested is not None:
+            absent = [lbl for lbl in requested if lbl not in data]
+            if absent:
+                missing_labels[name] = absent
+                print(f"WARNING: dataset {name} lacks labels {absent}.")
         if not data:
             # remove a stale file from an earlier build, so that notebooks fail clearly
             stale = os.path.join(version_dir(version, cache_root), f"{name}.parquet")
@@ -156,16 +172,16 @@ def main():
             output_folder, mapping, "main", "MC",
             datacols=["sector", "act_category", "year", "impact_category"],
             mc_datacols=["year", "impact_category", "sample index"])
-        store("overview_main", main, f_main)
-        store("overview_MC", mc, f_mc)
+        store("overview_main", main, f_main, OVERVIEW_LABELS)
+        store("overview_MC", mc, f_mc, OVERVIEW_LABELS)
 
     if selected & {"metals", "metals_MC"}:
         (met, f_met), (met_mc, f_met_mc) = build_overview(
             output_folder, mapping, "metals", "metalsMC",
             datacols=["sector", "impact_category", "year"],
             mc_datacols=["sample index", "impact_category", "year"])
-        store("metals", met, f_met)
-        store("metals_MC", met_mc, f_met_mc)
+        store("metals", met, f_met, OVERVIEW_LABELS)
+        store("metals_MC", met_mc, f_met_mc, OVERVIEW_LABELS)
 
     if "interventions_2050" in selected:
         data, folders = pathways_data(
@@ -177,7 +193,7 @@ def main():
         store("interventions_2050", data, folders)
 
     if "remind_world" in selected:
-        df, files = build_remind_world(args.remind_folder)
+        df, files = build_remind_world(args.remind_folder, args.remind_suffix)
         save_frame("remind_world", df, version, cache_root)
         sources["remind_world"] = files
         print(f"Saved remind_world: scenarios {list(df['Scenario'].unique())}")
@@ -191,13 +207,15 @@ def main():
         "output_folder": os.path.abspath(output_folder),
         "remind_folder": os.path.abspath(args.remind_folder) if "remind_world" in selected
                          else manifest.get("remind_folder"),
+        "remind_suffix": args.remind_suffix if "remind_world" in selected else manifest.get("remind_suffix"),
         "settings": SETTINGS,
         "config_dir": os.path.abspath(args.config_dir),
         "config_files": config_hashes,
     })
     manifest.setdefault("datasets", {})
     for name, src in sources.items():
-        manifest["datasets"][name] = {"built": datetime.now().isoformat(timespec="seconds"), "sources": src}
+        manifest["datasets"][name] = {"built": datetime.now().isoformat(timespec="seconds"), "sources": src,
+                                      "missing_labels": missing_labels.get(name, [])}
     for name in missing:
         manifest["datasets"][name] = {"built": None, "missing": True}
     write_manifest(manifest, version, cache_root)

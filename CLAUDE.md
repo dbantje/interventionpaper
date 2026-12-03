@@ -28,9 +28,9 @@ All scripts in `analysis/` use paths relative to `analysis/` (`config/`, `output
 |---|---|---|
 | Data | `python fetch_data.py --source cluster\|zenodo [--version V] [--raw]` (repo root) | Without `--raw`: copies the cache to `analysis/cache/<version>/`. Cluster: via scp from `remote_cache` in git-ignored `analysis/config/cluster.yml` (template `cluster.example.yml`); without `--version`, all versions. Zenodo: cache DOI (`CACHE_ZENODO_DOI`) not yet set. With `--raw` (Zenodo only): REMIND `.mif` files to `data/remind_runs/`, Pathways results to `analysis/output/` |
 | 00 | `python 00_setup_ecoinvent.py` | Imports ecoinvent into Brightway (credentials hard-coded as placeholders) |
-| 01 | `python 01_run_premise_from_config.py [--config ...] [--years 2025,2050] [--clear_inventory_cache]` | One Premise `PathwaysDataPackage` per row of `config/premise_config_v10.csv` → `output/<title>_<timestamp>/pathways_datapackage.zip` |
+| 01 | `python 01_run_premise_from_config.py [--config ...] [--group G ...] [--years 2025,2050] [--clear_inventory_cache]` | One Premise `PathwaysDataPackage` per row of `config/premise_config.csv` (all rows, or only the rows of the given `group`s) → `output/<title>_<timestamp>/pathways_datapackage.zip`. Not tested locally (premise not installed) |
 | 02 | `python 02_prepare_and_run_pathways.py` | Four passes of `helpers/generate_pathways_config.py` + `helpers/02_run_pathways_from_config.py`: main methods, metals, MC, metals MC (suffixes `main`, `metals`, `MC`, `metalsMC`) |
-| Cache | `python build_cache.py --version V [--output-root R \| --output-folder F] [--remind-folder M] [--config-dir C] [--expected-files N] [--only DATASET ...] [--cache-root CR]` | Reduces raw results to plot-ready parquet files in `cache/<version>/` via `get_plotting_data` / `harmonize_errordata`. Takes about 1 min and produces about 7 MB for v10 (raw data: about 800 MB) |
+| Cache | `python build_cache.py --version V [--output-root R \| --output-folder F] [--remind-folder M] [--remind-suffix S] [--config-dir C] [--expected-files N] [--only DATASET ...] [--cache-root CR]` | Reduces raw results to plot-ready parquet files in `cache/<version>/` via `get_plotting_data` / `harmonize_errordata`. Takes about 1 min and produces about 7 MB for v10 (raw data: about 800 MB) |
 | 03 | `03a_main_plots.ipynb`, `03b_extended_data_plots.ipynb`, `03c_SI_plots.ipynb` | Figures. Read **only** the cache, never the raw data. Version selected by `CACHE_VERSION` in the first cell. Figures saved to `figures/<version>/` |
 
 To reproduce figures only, fetch the cache and run step 03. Skip steps 00–02.
@@ -42,9 +42,9 @@ To reproduce figures only, fetch the cache and run step 03. Skip steps 00–02.
   - `manifest.json`: version, host, build commit, settings, raw-data/REMIND/config paths, source folder per dataset, SHA-256 of config files, missing datasets
   - `config/`: snapshot of the configuration files (`CONFIG_SNAPSHOT`: variable list, methods, deterministic categories, `premise_config*.csv`) taken from `--config-dir`
 - Datasets:
-  - `overview_main`, `overview_MC`, `metals`, `metals_MC` (labels `NPi`, `1.5deg_base`, `1.5deg_intervs`; MC data already harmonized)
-  - `interventions_2050` (all scenarios, 2050 only; 03a selects `needed_scens`)
-  - `remind_world` (REMIND `*_feedstock.mif`, World region)
+  - `overview_main`, `overview_MC`, `metals`, `metals_MC` (`OVERVIEW_LABELS`: `NPi`, `1.5deg_base`, `1.5deg_intervs`, `1.5deg_intervs-low`, `1.5deg_intervs-high`; MC data already harmonized). Labels without complete results are skipped and listed under `missing_labels` in the manifest; MC datasets only contain labels that have both deterministic and MC results
+  - `interventions_2050` (all scenarios including the low/high variants, 2050 only; 03a selects `needed_scens`)
+  - `remind_world` (REMIND files ending in `--remind-suffix`, default `_feedstock.mif`; World region)
 - API:
   - `load_dataset(name, version)` returns the same `{label: DataFrame}` dict as `get_plotting_data`, so the downstream functions in `data_processing.py` work on either.
   - `load_frame` returns plain DataFrames.
@@ -57,14 +57,15 @@ To reproduce figures only, fetch the cache and run step 03. Skip steps 00–02.
 ## Scenario folders and labels (`helpers/data_processing.py`)
 
 - Folder names follow `<scenario>_<YYYYMMDD>_<HHMMSS>` (`split_scenario_folder`). Each folder contains `results_<suffix>/` with parquet chunk files (`.gzip`).
-- `build_lbl2fp` matches the main scenarios by exact name (`MAIN_SCENARIO_LABELS`), so that variants such as `...-all-interventions-high/-low` get their own labels. Other labels: `"<intervention> - <level>"` (`central` if there is no level suffix), or the scenario name without `SSP2-PkBudg750-` when `include_level=False`.
+- From v11 on, every scenario with an intervention has adoption variants `<scenario>-low` and `<scenario>-high`. They are cached exactly like their parent scenarios.
+- `build_lbl2fp` matches the main scenarios by exact name (`MAIN_SCENARIO_LABELS`); their variants get `<main label>-low/-high` (`main_scenario_label`, e.g. `1.5deg_intervs-low`). Other labels: `"<intervention> - <level>"` (`central` if there is no level suffix), or the scenario name without `SSP2-PkBudg750-` when `include_level=False`.
 - Several folders for one label are resolved by `find_result_folder`, which takes the newest folder (by timestamp) whose `results_<suffix>` contains the expected number of files. The local `output/` contains incomplete 20260530 duplicates of the three main scenarios, so the 20260529 folders are used.
 
 ## Versioning
 
 - Data versions (`v10`, `v11`, ...) are defined by the cluster pipeline. In this repository they appear only as cache/figure versions and `CACHE_VERSION`. Git tags here are for code releases (Zenodo) only, not for data versions.
 - `v10`: local `analysis/output/` (flat, no version subfolder; corresponds to Zenodo raw data), 53 result files per folder. Build with `python build_cache.py --version v10 --output-folder output`.
-- `v11`: cluster, 89 scenario folders including `-high`/`-low` variants, 54 result files per folder, additional `results_region`, **no `results_metals*`** (the metals cells in 03b fail for v11).
+- `v11`: cluster, scenario folders including `-low`/`-high` variants, 54 result files per folder, additional `results_region`, **no `results_metals*`** (the metals cells in 03b fail for v11). `all-interventions-low` had incomplete `results_MC` (29/54 files) when checked. The premise runs used REMIND `*_w_redistribution.mif` (`--remind-suffix _w_redistribution.mif`), and the intervention scenarios use other REMIND scenarios than v10 (e.g. `lowbio110EJ-1stgenlim0p6EJ`), whereas 03c hard-codes the v10 names in `some_scens`.
 - Fork states of Premise/Pathways and descriptions of the changes per data version are not recorded in this repository.
 
 ## Cluster
@@ -74,6 +75,7 @@ To reproduce figures only, fetch the cache and run step 03. Skip steps 00–02.
   ```
   python build_cache.py --version v11 --output-root /p/projects/ariadne/scenarioLCA/output \
       --remind-folder /p/projects/ariadne/scenarioLCA/remind_runs/custom_v11 \
+      --remind-suffix _w_redistribution.mif \
       --config-dir <config folder used for v11> --expected-files 54
   ```
   `remote_cache` in `cluster.yml` must point to `<clone>/analysis/cache` (still a placeholder).
@@ -86,7 +88,7 @@ There are no tests. Check changes as follows:
 
 ## Key configuration (`analysis/config/`)
 
-- `premise_config_v10.csv` (`;`-separated, `#` comments): one scenario per row. `start=1` enables a row. `interventions` and `shares_adjustments` use the syntax `name:scen,name:scen` or `all:scen`. Valid intervention names are listed in `ALL_INTERVENTIONS` in `01_run_premise_from_config.py`. Share groups and scenarios (`frozen/low/central/high/intervention`) come from `adjusted_secondary_shares.csv`.
+- `premise_config.csv` (`;`-separated, `#` comments): one scenario per row; column `group` (`main`, `broad`, `single`, `recyclingExtra`, `fwExtra`, `bwExtra`) can be used to select rows with `--group`. Intervention levels `low/central/high`. `interventions` and `shares_adjustments` use the syntax `name:scen,name:scen` or `all:scen`. Valid intervention names are listed in `ALL_INTERVENTIONS` in `01_run_premise_from_config.py`. Share groups and scenarios (`frozen/low/central/high/intervention`) come from `adjusted_secondary_shares.csv`.
 - `pathways_config_generated.csv` is **generated** by `helpers/generate_pathways_config.py`, which scans every `output/*` folder containing `pathways_datapackage.zip`. Do not edit it by hand.
 - `selected_methods.yml` contains the LCIA method lists (`main_methods`, `metal_methods`). `pathways_variable_list.yml` lists the REMIND variables. `deterministic_categories.yml` assigns methods to the activity categories run without uncertainty in MC mode.
 - These files change between data versions. The version-specific copy is the snapshot in `cache/<version>/config/`.

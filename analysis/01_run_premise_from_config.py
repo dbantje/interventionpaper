@@ -113,8 +113,10 @@ def get_shares_adjustments(s):
     return shares_adjustments
 
 parser = argparse.ArgumentParser(description="Run premise data package creation from config file.")
-parser.add_argument("--config", type=str, default="config/premise_config_v10.csv",
+parser.add_argument("--config", type=str, default="config/premise_config.csv",
                     help="Path to the config file. Default is config/premise_config.csv.")
+parser.add_argument("--group", type=str, nargs="+", default=None,
+                    help="Only run rows whose 'group' column is one of the given groups "                     "(e.g. main broad single). Default: all rows.")
 parser.add_argument("--clear_inventory_cache", action="store_true",
                     help="Whether to clear the inventory cache before running." \
                     "Use this if you want to make sure all inventories are re-imported," \
@@ -134,6 +136,11 @@ args = parser.parse_args()
 
 # read in config
 config = pd.read_csv(args.config, delimiter=";", keep_default_na=False, comment="#")
+if args.group is not None:
+    unknown = set(args.group) - set(config["group"])
+    if unknown:
+        raise ValueError(f"Unknown group(s) {sorted(unknown)}; available: {sorted(config['group'].unique())}.")
+    config = config[config["group"].isin(args.group)]
 
 # create new output folder
 outputdir = "output/"
@@ -178,14 +185,8 @@ bd.projects.set_current("scenarioLCA_{}".format(ei_version))
 print(f"Running premise data package creation for {len(config)} scenarios.")
 
 for idx, row in config.iterrows():
-    start = (row["start"] == 1)
     title = row["title"]
     years = list(args.years.split(","))
-
-    # skip indicated runs
-    if not start:
-        print(f"Run {title} will be skipped.")
-        continue
 
     # get transformations
     if row["exclude_sectors"] == "":

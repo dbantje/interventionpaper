@@ -73,7 +73,7 @@ The Pathways results are read from `<output-root>/<version>`. A folder without v
 python build_cache.py --version v10 --output-folder output
 ```
 
-`--expected-files` is the number of result files in a complete `results_*` folder (53 for `v10`, 54 for `v11`). Datasets without complete results are skipped with a warning. Single datasets can be rebuilt with `--only`, e.g. `python build_cache.py --version v11 --only metals metals_MC`. If several result folders exist for one scenario, the newest folder with a complete set of result files is used; `analysis/cache/<version>/manifest.json` records the version, the settings and the folders used. The configuration files used for a version (variable list, LCIA methods, premise config) are copied to `analysis/cache/<version>/config/` (select their source folder with `--config-dir`); the notebooks read the variable list from there, so that each cache version is self-contained.
+From `v11` on, each scenario with an intervention has low and high adoption variants (`<scenario>-low`, `<scenario>-high`), which are cached like their parent scenarios (e.g. labels `1.5deg_intervs-low`, `1.5deg_intervs-high`). For `v11`, the REMIND input files end in `_w_redistribution.mif` (`--remind-suffix _w_redistribution.mif`). `--expected-files` is the number of result files in a complete `results_*` folder (53 for `v10`, 54 for `v11`). Datasets without complete results are skipped with a warning. Single datasets can be rebuilt with `--only`, e.g. `python build_cache.py --version v11 --only metals metals_MC`. If several result folders exist for one scenario, the newest folder with a complete set of result files is used; `analysis/cache/<version>/manifest.json` records the version, the settings and the folders used. The configuration files used for a version (variable list, LCIA methods, premise config) are copied to `analysis/cache/<version>/config/` (select their source folder with `--config-dir`); the notebooks read the variable list from there, so that each cache version is self-contained.
 
 ### Generating LCA output
 
@@ -96,6 +96,8 @@ Then, generate datapackages for Pathways with Premise:
 ```
 python 01_run_premise_from_config.py
 ```
+
+The scenarios are defined in `config/premise_config.csv`. Use `--group` to run only some groups of scenarios (column `group`), e.g. `python 01_run_premise_from_config.py --group main`.
 
 Lastly, run the scenario-wide assessment with Pathways:
 

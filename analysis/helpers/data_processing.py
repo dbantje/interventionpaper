@@ -455,6 +455,18 @@ MAIN_SCENARIO_LABELS = {
     "SSP2-PkBudg750-all-interventions": "1.5deg_intervs",
     "SSP2-PkBudg750-lowbio-all-interventions": "1.5deg_biolim_intervs",
 }
+# adoption variants of a scenario: '<scenario>-low' / '<scenario>-high'
+VARIANT_SUFFIXES = ("low", "high")
+
+
+def main_scenario_label(scen):
+    """Label of a main scenario or of its adoption variant (e.g. '1.5deg_intervs-low'), else None."""
+    if scen in MAIN_SCENARIO_LABELS:
+        return MAIN_SCENARIO_LABELS[scen]
+    base, _, suffix = scen.rpartition("-")
+    if suffix in VARIANT_SUFFIXES and base in MAIN_SCENARIO_LABELS:
+        return f"{MAIN_SCENARIO_LABELS[base]}-{suffix}"
+    return None
 
 
 def split_scenario_folder(fp):
@@ -468,8 +480,8 @@ def split_scenario_folder(fp):
 def build_lbl2fp(output_folder, include_level=True, replace=None, all_candidates=False):
     """Map scenario labels to scenario folders in output_folder.
 
-    The main scenarios are matched by their exact name (MAIN_SCENARIO_LABELS), so that
-    variants such as '...-all-interventions-high' get their own labels.
+    The main scenarios are matched by their exact name (MAIN_SCENARIO_LABELS); their adoption
+    variants ('...-all-interventions-low/-high') get the labels '<main label>-low/-high'.
     With all_candidates=True, each label maps to a list of folders, newest timestamp first;
     otherwise to the newest folder.
     """
@@ -478,8 +490,9 @@ def build_lbl2fp(output_folder, include_level=True, replace=None, all_candidates
         if not os.path.isdir(os.path.join(output_folder, fp)):
             continue
         scen, timestamp = split_scenario_folder(fp)
-        if scen in MAIN_SCENARIO_LABELS:
-            lbl = MAIN_SCENARIO_LABELS[scen]
+        main_lbl = main_scenario_label(scen)
+        if main_lbl is not None:
+            lbl = main_lbl
         elif include_level:
             parts = scen.split("-")
             if len(parts) <= 3:
@@ -570,6 +583,9 @@ def get_plotting_data(
     if scens == "all":
         scens = list(lbl2fps.keys())
     for scen in scens:
+        if scen not in lbl2fps:
+            print(f"WARNING: no folder for scenario {scen} in {output_folder}. Skipping.")
+            continue
         fname = find_result_folder(lbl2fps[scen], resultsfolder, expected_no_of_result_files)
         if fname is None:
             print(f"WARNING: no complete '{resultsfolder}' results for {scen}. Skipping.")
