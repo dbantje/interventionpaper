@@ -495,6 +495,26 @@ def split_scenario_folder(fp):
     return fp.split("_")[0], ""
 
 
+def scenario_label(scen, include_level=True, replace=None):
+    """Label of a scenario name (folder name without timestamp, or premise config title)."""
+    main_lbl = main_scenario_label(scen)
+    if main_lbl is not None:
+        lbl = main_lbl
+    elif include_level:
+        parts = scen.split("-")
+        if len(parts) <= 3:
+            intervention, level = parts[-1], "central"
+        else:
+            intervention, level = "-".join(parts[2:-1]), parts[-1]
+        lbl = "{} - {}".format(intervention, level)
+    else:
+        lbl = scen
+    if replace is not None:
+        for old, new in replace.items():
+            lbl = lbl.replace(old, new)
+    return lbl
+
+
 def build_lbl2fp(output_folder, include_level=True, replace=None, all_candidates=False):
     """Map scenario labels to scenario folders in output_folder.
 
@@ -508,26 +528,40 @@ def build_lbl2fp(output_folder, include_level=True, replace=None, all_candidates
         if not os.path.isdir(os.path.join(output_folder, fp)):
             continue
         scen, timestamp = split_scenario_folder(fp)
-        main_lbl = main_scenario_label(scen)
-        if main_lbl is not None:
-            lbl = main_lbl
-        elif include_level:
-            parts = scen.split("-")
-            if len(parts) <= 3:
-                intervention, level = parts[-1], "central"
-            else:
-                intervention, level = "-".join(parts[2:-1]), parts[-1]
-            lbl = "{} - {}".format(intervention, level)
-        else:
-            lbl = scen
-        if replace is not None:
-            for old, new in replace.items():
-                lbl = lbl.replace(old, new)
+        lbl = scenario_label(scen, include_level=include_level, replace=replace)
         lbl2fps.setdefault(lbl, []).append((timestamp, os.path.join(output_folder, fp)))
     lbl2fps = {lbl: [fp for _, fp in sorted(c, reverse=True)] for lbl, c in lbl2fps.items()}
     if all_candidates:
         return lbl2fps
     return {lbl: fps[0] for lbl, fps in lbl2fps.items()}
+
+
+CHUNK_FILE_PATTERN = re.compile(r"^results_chunk(\d+)_(.+)$")
+
+
+def check_result_files(folder, expected_no_of_result_files):
+    """Check that folder holds a complete set of chunk files; return (ok, reason).
+
+    File names are 'results_chunk<i>_<group>'; <group> is e.g. 'no_subshares_World_main_methods.gzip',
+    or one group per REMIND region in results_region. Complete means: only chunk files, chunk
+    indices 0..k-1 in every group with the same k, and expected_no_of_result_files files in total.
+    """
+    files = sorted(os.listdir(folder))
+    groups = {}
+    for fp in files:
+        m = CHUNK_FILE_PATTERN.match(fp)
+        if m is None:
+            return False, f"unexpected file {fp}"
+        groups.setdefault(m.group(2), set()).add(int(m.group(1)))
+    if len(files) != expected_no_of_result_files:
+        return False, f"{len(files)} files, not the expected {expected_no_of_result_files}"
+    n_chunks = max(max(idx) + 1 for idx in groups.values())
+    for group, idx in sorted(groups.items()):
+        missing = sorted(set(range(n_chunks)) - idx)
+        if missing:
+            shown = ", ".join(map(str, missing[:5])) + (", ..." if len(missing) > 5 else "")
+            return False, f"chunk(s) {shown} missing in group {group}"
+    return True, f"{len(groups)} group(s) x {n_chunks} chunks"
 
 
 def find_result_folder(candidates, resultsfolder, expected_no_of_result_files):
@@ -539,10 +573,9 @@ def find_result_folder(candidates, resultsfolder, expected_no_of_result_files):
         except IndexError:
             print(f"WARNING: no result folder '{resultsfolder}' in {fp}.")
             continue
-        no_results_files = len(os.listdir(fname))
-        if no_results_files != expected_no_of_result_files:
-            print(f"WARNING: Folder {fname} contains {no_results_files}, "
-                  f"not the expected {expected_no_of_result_files} result files.")
+        ok, reason = check_result_files(fname, expected_no_of_result_files)
+        if not ok:
+            print(f"WARNING: Folder {fname} is incomplete: {reason}.")
             continue
         if i > 0:
             print(f"WARNING: using older folder {fname}, since newer folders for the same scenario are incomplete.")

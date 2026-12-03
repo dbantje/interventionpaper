@@ -122,3 +122,30 @@ def save_figure(fig, name, version, figure_root=FIGURE_ROOT, formats=("png", "pd
     os.makedirs(outdir, exist_ok=True)
     for fmt in formats:
         fig.savefig(os.path.join(outdir, f"{name}.{fmt}"), dpi=dpi, bbox_inches="tight")
+
+
+def load_premise_config(version, cache_root=CACHE_ROOT):
+    """Load the premise config snapshot (premise_config*.csv) of a cache version."""
+    import glob
+
+    matches = sorted(glob.glob(os.path.join(config_dir(version, cache_root), "premise_config*.csv")))
+    if len(matches) != 1:
+        raise FileNotFoundError(f"Expected one premise_config*.csv in {config_dir(version, cache_root)}, "
+                                f"found {len(matches)}. Rebuild the cache with build_cache.py.")
+    return pd.read_csv(matches[0], sep=";", keep_default_na=False, comment="#")
+
+
+def remind_scenarios(titles, version, cache_root=CACHE_ROOT):
+    """REMIND scenario names (e.g. 'SSP2-PkBudg750-lowbio110EJ-1stgenlim0p6EJ') of premise runs,
+    taken from the REMIND file names ('remind_<scenario>_<suffix>.mif') in the premise config snapshot."""
+    config = load_premise_config(version, cache_root).set_index("title")
+    missing = [t for t in titles if t not in config.index]
+    if missing:
+        raise KeyError(f"Scenarios {missing} not in the premise config of version {version}.")
+    names = []
+    for t in titles:
+        fname = os.path.basename(config.loc[t, "filepath"])
+        if not fname.startswith("remind_"):
+            raise ValueError(f"Unexpected REMIND file name for {t}: {fname}")
+        names.append(fname[len("remind_"):].split("_")[0])
+    return names

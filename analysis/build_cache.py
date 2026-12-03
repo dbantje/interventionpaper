@@ -17,6 +17,7 @@ import subprocess
 import sys
 from datetime import datetime
 
+import numpy as np
 import pandas as pd
 import yaml
 
@@ -25,6 +26,8 @@ from data_processing import (  # noqa: E402
     generate_variable_mapping_from_list,
     get_plotting_data,
     harmonize_errordata,
+    scenario_label,
+    split_scenario_folder,
 )
 from cache import CACHE_ROOT, config_dir, read_manifest, version_dir, save_dataset, save_frame, write_manifest  # noqa: E402
 
@@ -91,10 +94,35 @@ def build_overview(output_folder, mapping, resultsfolder, mc_resultsfolder, data
     for lbl in sorted(set(data) ^ set(errdata)):
         print(f"WARNING: {lbl} has only {'deterministic' if lbl in data else 'MC'} results "
               f"({resultsfolder}/{mc_resultsfolder}); not included in the MC dataset.")
-    harmonized = harmonize_errordata({lbl: data[lbl] for lbl in common},
-                                     {lbl: errdata[lbl] for lbl in common}) if common else {}
-    mc_folders = {lbl: f for lbl, f in mc_folders.items() if lbl in common}
-    return (data, folders), (harmonized, mc_folders)
+    harmonized, invalid = validate_mc({lbl: data[lbl] for lbl in common}, {lbl: errdata[lbl] for lbl in common})
+    for lbl, reason in invalid.items():
+        print(f"WARNING: MC results of {lbl} ({mc_resultsfolder}) are invalid and not cached: {reason}.")
+    mc_folders = {lbl: f for lbl, f in mc_folders.items() if lbl in harmonized}
+    return (data, folders), (harmonized, mc_folders, invalid)
+
+
+def validate_mc(data, errdata):
+    """Harmonize MC results to the deterministic totals and check them.
+
+    A label is invalid if its deterministic and MC results do not have the same impact
+    categories (e.g. MC run with other LCIA methods), or if the harmonized MC values are not
+    all finite. Returns (harmonized, {label: reason}) with only the valid labels in harmonized.
+    """
+    harmonized, invalid = {}, {}
+    for lbl in data:
+        det_ic, mc_ic = set(data[lbl]["impact_category"]), set(errdata[lbl]["impact_category"])
+        if det_ic != mc_ic:
+            invalid[lbl] = (f"impact categories differ ({len(det_ic & mc_ic)} shared, "
+                            f"{len(det_ic - mc_ic)} only deterministic, {len(mc_ic - det_ic)} only MC; "
+                            f"e.g. MC: {sorted(mc_ic - det_ic)[:1]})")
+            continue
+        h = harmonize_errordata({lbl: data[lbl]}, {lbl: errdata[lbl]})[lbl]
+        n_bad = int((~np.isfinite(h["value"])).sum())
+        if n_bad:
+            invalid[lbl] = f"{n_bad} of {len(h)} harmonized values are not finite"
+            continue
+        harmonized[lbl] = h
+    return harmonized, invalid
 
 
 REGIONAL_COLS = ["location", "region", "impact_category", "year"]
@@ -129,6 +157,39 @@ def build_regional(output_folder, mapping, expected_files):
         df = df.assign(**{"IAM location": df["location"].map(loc2iam)})
         regional[lbl] = df.groupby(["IAM location", "region", "impact_category", "year"])["value"].sum().reset_index()
     return (regional, folders), loc_map
+
+
+INTERVENTIONS_LABELS = {"include_level": False, "replace": {"SSP2-PkBudg750-": ""}}
+
+
+def check_scenarios(output_folder, config_folder):
+    """Compare the scenario folders with the titles in the premise config.
+
+    Returns the manifest entry, or None if no unique premise_config*.csv is found.
+    """
+    matches = sorted(glob.glob(os.path.join(config_folder, "premise_config*.csv")))
+    if len(matches) != 1:
+        print(f"WARNING: scenario check skipped; expected one premise_config*.csv in {config_folder}, "
+              f"found {len(matches)}.")
+        return None
+    config = pd.read_csv(matches[0], delimiter=";", keep_default_na=False, comment="#")
+    titles = list(dict.fromkeys(config["title"]))
+    found = {split_scenario_folder(fp)[0] for fp in os.listdir(output_folder)
+             if os.path.isdir(os.path.join(output_folder, fp))}
+    check = {
+        "config_file": os.path.basename(matches[0]),
+        "configured_scenarios": len(titles),
+        "missing_folders": [t for t in titles if t not in found],
+        "unconfigured_folders": sorted(found - set(titles)),
+    }
+    if check["missing_folders"]:
+        print(f"WARNING: {len(check['missing_folders'])} configured scenario(s) without folder: "
+              f"{check['missing_folders']}")
+    if check["unconfigured_folders"]:
+        print(f"WARNING: {len(check['unconfigured_folders'])} folder(s) without config entry: "
+              f"{check['unconfigured_folders']}")
+    check["titles"] = titles  # used for the expected labels; removed before writing the manifest
+    return check
 
 
 def build_remind_world(remind_folder, suffix=REMIND_SUFFIX):
@@ -193,9 +254,11 @@ def main():
     selected = set(args.only)
     mapping = load_variable_mapping(args.config_dir)
     config_hashes = snapshot_configs(args.config_dir, version, cache_root)
+    scenario_check = check_scenarios(output_folder, args.config_dir)
     sources = {}
     missing = []
     missing_labels = {}
+    invalid_labels = {}
 
     def store(name, data, folders, requested=None):
         if requested is not None:
@@ -216,19 +279,21 @@ def main():
         print(f"Saved {name}: labels {list(data.keys())}")
 
     if selected & {"overview_main", "overview_MC"}:
-        (main, f_main), (mc, f_mc) = build_overview(
+        (main, f_main), (mc, f_mc, inv_mc) = build_overview(
             output_folder, mapping, "main", "MC",
             datacols=["sector", "act_category", "year", "impact_category"],
             mc_datacols=["year", "impact_category", "sample index"])
         store("overview_main", main, f_main, OVERVIEW_LABELS)
+        invalid_labels["overview_MC"] = inv_mc
         store("overview_MC", mc, f_mc, OVERVIEW_LABELS)
 
     if selected & {"metals", "metals_MC"}:
-        (met, f_met), (met_mc, f_met_mc) = build_overview(
+        (met, f_met), (met_mc, f_met_mc, inv_met) = build_overview(
             output_folder, mapping, "metals", "metalsMC",
             datacols=["sector", "impact_category", "year"],
             mc_datacols=["sample index", "impact_category", "year"])
         store("metals", met, f_met, OVERVIEW_LABELS)
+        invalid_labels["metals_MC"] = inv_met
         store("metals_MC", met_mc, f_met_mc, OVERVIEW_LABELS)
 
     if "regional" in selected:
@@ -240,11 +305,16 @@ def main():
     if "interventions_2050" in selected:
         data, folders = pathways_data(
             output_folder, mapping, "all", "main",
-            include_level_in_label=False,
-            replace_in_label={"SSP2-PkBudg750-": ""},
+            include_level_in_label=INTERVENTIONS_LABELS["include_level"],
+            replace_in_label=INTERVENTIONS_LABELS["replace"],
             datacols=["act_category", "year", "impact_category"],
             select_cols={"year": 2050})
-        store("interventions_2050", data, folders)
+        # expected: all configured scenarios (if the config check ran)
+        requested = None
+        if scenario_check is not None:
+            requested = list(dict.fromkeys(scenario_label(t, **INTERVENTIONS_LABELS)
+                                           for t in scenario_check["titles"]))
+        store("interventions_2050", data, folders, requested)
 
     if "remind_world" in selected:
         df, files = build_remind_world(args.remind_folder, args.remind_suffix)
@@ -265,13 +335,17 @@ def main():
         "settings": SETTINGS,
         "config_dir": os.path.abspath(args.config_dir),
         "config_files": config_hashes,
+        "scenario_check": ({k: v for k, v in scenario_check.items() if k != "titles"}
+                           if scenario_check is not None else None),
     })
     manifest.setdefault("datasets", {})
     for name, src in sources.items():
         manifest["datasets"][name] = {"built": datetime.now().isoformat(timespec="seconds"), "sources": src,
-                                      "missing_labels": missing_labels.get(name, [])}
+                                      "missing_labels": missing_labels.get(name, []),
+                                      "invalid_labels": invalid_labels.get(name, {})}
     for name in missing:
-        manifest["datasets"][name] = {"built": None, "missing": True}
+        manifest["datasets"][name] = {"built": None, "missing": True,
+                                      "invalid_labels": invalid_labels.get(name, {})}
     write_manifest(manifest, version, cache_root)
     print(f"Cache written to {os.path.abspath(version_dir(version, cache_root))}")
     if missing:
