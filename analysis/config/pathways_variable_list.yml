@@ -14,6 +14,19 @@
 - FE - final energy - Buildings - Heating - Solid biomass traditional
 - FE - final energy - Buildings - Heating - Syn Fuel
 - FE - final energy - Buildings - Other - Elec
+# - FE - final energy - CDR - DAC - Elec
+# - FE - final energy - CDR - DAC - Gases
+# - FE - final energy - CDR - DAC - H2
+# - FE - final energy - CDR - DAC - Heat
+# - FE - final energy - CDR - Enhanced Weathering - Diesel
+# - FE - final energy - CDR - Enhanced Weathering - Elec
+# - FE - final energy - CDR - OAE, electric calciner - Diesel
+# - FE - final energy - CDR - OAE, electric calciner - Elec
+# - FE - final energy - CDR - OAE, electric calciner - H2
+# - FE - final energy - CDR - OAE, traditional calciner - Diesel
+# - FE - final energy - CDR - OAE, traditional calciner - Elec
+# - FE - final energy - CDR - OAE, traditional calciner - Gases
+# - FE - final energy - CDR - OAE, traditional calciner - Hydrogen
 - FE - final energy - Industry - Cement - Bio CH4
 - FE - final energy - Industry - Cement - Biofuel - Cellulosic - Energy crops
 - FE - final energy - Industry - Cement - Biofuel - Cellulosic - Residues
@@ -41,6 +54,7 @@
 - FE - final energy - Industry - Chemicals - Chemicals - Solid Biomass
 - FE - final energy - Industry - Chemicals - Chemicals - Solid coal
 - FE - final energy - Industry - Chemicals - Chemicals - Syn Fuel
+# - FE - final energy - Industry - Chemicals - Elec
 - FE - final energy - Industry - Non-energy use - Bio CH4
 - FE - final energy - Industry - Non-energy use - Biofuel - Energy crops
 - FE - final energy - Industry - Non-energy use - Biofuel - Oil crops
@@ -55,6 +69,7 @@
 - FE - final energy - Industry - Other - Biofuel - Cellulosic - Energy crops
 - FE - final energy - Industry - Other - Biofuel - Cellulosic - Residues
 - FE - final energy - Industry - Other - Biofuel - Non-cellulosic - Oil crops
+# - FE - final energy - Industry - Other - Elec
 - FE - final energy - Industry - Other - Elec, high temp
 - FE - final energy - Industry - Other - Elec, low temp
 - FE - final energy - Industry - Other - H2
@@ -187,7 +202,7 @@
 - FE - final energy - Transport - Pass - Large Car and SUV - Bio CH4
 - FE - final energy - Transport - Pass - Large Car and SUV - Biofuel - Energy crops
 - FE - final energy - Transport - Pass - Large Car and SUV - Biofuel - Sugar crops
-- FE - final energy - Transport - Pass - Large Car - Biofuel - Residues
+- FE - final energy - Transport - Pass - Large Car and SUV - Biofuel - Residues
 - FE - final energy - Transport - Pass - Large Car and SUV - Elec
 - FE - final energy - Transport - Pass - Large Car and SUV - H2
 - FE - final energy - Transport - Pass - Large Car and SUV - Liquid fossil
@@ -265,3 +280,8 @@
 - SE - cdr - synthetic fuels, with CCS
 - SE - VRE battery storage - For Wind
 - SE - VRE battery storage - For PV
+- FE - final energy - Transport - Pass - Midsize Car - Biofuel - Oil crops
+- FE - final energy - Transport - Pass - Van - Biofuel - Oil crops
+- FE - final energy - Transport - Pass - Large Car - Biofuel - Oil crops
+- FE - final energy - Transport - Pass - Large Car and SUV - Biofuel - Oil crops
+- FE - final energy - Transport - Pass - Compact Car - Biofuel - Oil crops
