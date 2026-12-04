@@ -116,7 +116,7 @@ python plot.py --version v11 --only main_fig1_stemplot
 python plot.py --version v10 v11 --stats        # several versions; also the numbers quoted in the text
 python plot.py --list                           # figure names and groups
 ```
-Each figure has its own script in `analysis/plots/` (named like the figure file), which can also be run alone, e.g. `python -m plots.main_fig1_stemplot --version v11`. The SI figures `SI_endpoint_overview_uptake`, `SI_midpoints_human_health_uptake` and `SI_midpoints_ecosystem_quality_uptake` (NZ-SCI with low, central and high uptake) require the adoption variants and therefore data version `v11` or later. With `--stats`, the numbers quoted in the manuscript (e.g. midpoint shares, reductions) are printed and saved as `analysis/figures/stats/<figure>_<table>_<version>.csv`.
+Each figure has its own script in `analysis/plots/` (named like the figure file), which can also be run alone, e.g. `python -m plots.main_fig1_stemplot --version v11`. The SI figures `SI_endpoint_overview_uptake`, `SI_midpoints_human_health_uptake` and `SI_midpoints_ecosystem_quality_uptake` (NZ-SCI with low, central and high uptake) and the regional figures `SI_regional_human_health` and `SI_regional_ecosystem_quality` require the adoption variants and therefore data version `v11` or later. With `--stats`, the numbers quoted in the manuscript (e.g. midpoint shares, reductions) are printed and saved as `analysis/figures/stats/<figure>_<table>_<version>.csv`.
 
 The figures are saved as `analysis/figures/<name>_<version>.png` (other formats via the `formats` argument of `save_figure`). All versions share one folder, so the same figure of different versions appears side by side.
 

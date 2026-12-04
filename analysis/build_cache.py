@@ -125,19 +125,40 @@ def validate_mc(data, errdata):
     return harmonized, invalid
 
 
-REGIONAL_COLS = ["location", "region", "impact_category", "year"]
+REGIONAL_COLS = ["location", "region", "impact_category", "part", "year"]
+# impact categories whose impacted location is set to World (global impacts)
+GLOBAL_IMPACT_PATTERNS = ("climate change", "ozone depletion")
+SPLIT_SIGN_PATTERN = "climate change"
+
+
+def split_climate_change(df):
+    """File transform for the regional results: climate change is split into positive and negative
+    emissions (column 'part'). The sign is taken per variable, demand region, impact category and
+    year, after summing over the ecoinvent locations and before summing over variables. All other
+    impact categories get part 'total'."""
+    df = df.assign(part="total")
+    is_cc = df["impact_category"].str.contains(SPLIT_SIGN_PATTERN, regex=False)
+    cc = df[is_cc].groupby(["variable", "region", "impact_category", "year"])["value"].sum().reset_index()
+    parts = [cc.assign(value=cc["value"].clip(lower=0), part="positive"),
+             cc.assign(value=cc["value"].clip(upper=0), part="negative")]
+    # the location is overwritten with World after the mapping to REMIND regions
+    cc = pd.concat(parts, ignore_index=True).assign(location="GLO")
+    return pd.concat([df[~is_cc], cc], ignore_index=True)
 N_REMIND_REGIONS = 12  # results_region holds one file per chunk and REMIND region
 
 
 def build_regional(output_folder, mapping, expected_files):
     """Regionalized results of the overview scenarios (results_region), with ecoinvent
     locations mapped to REMIND regions ('IAM location'); 'region' is the demand region.
+    Climate change is split into positive and negative emissions ('part', see split_climate_change);
+    for climate change and ozone depletion, the impacted location is set to World.
 
     Returns ((data, folders), location_mapping). Needs premise for the location mapping.
     """
     data, folders = get_plotting_data(
         output_folder, OVERVIEW_LABELS, mapping, resultsfolder="region", datacols=REGIONAL_COLS,
-        return_folders=True, aggregate_per_file=True, **processing_settings(expected_files))
+        return_folders=True, aggregate_per_file=True, file_transform=split_climate_change,
+        **processing_settings(expected_files))
     if not data:
         return ({}, folders), None
     try:
@@ -155,7 +176,9 @@ def build_regional(output_folder, mapping, expected_files):
     regional = {}
     for lbl, df in data.items():
         df = df.assign(**{"IAM location": df["location"].map(loc2iam)})
-        regional[lbl] = df.groupby(["IAM location", "region", "impact_category", "year"])["value"].sum().reset_index()
+        is_global = df["impact_category"].str.contains("|".join(GLOBAL_IMPACT_PATTERNS), regex=True)
+        df.loc[is_global, "IAM location"] = "World"
+        regional[lbl] = df.groupby(["IAM location", "region", "impact_category", "part", "year"])["value"].sum().reset_index()
     return (regional, folders), loc_map
 
 

@@ -8,6 +8,7 @@ GROUPS = {
            "ED_midpoints_ecosystem_quality"],
     "si": ["SI_waterfall_forward", "SI_waterfall_backward", "SI_endpoint_overview_uptake",
            "SI_midpoints_human_health_uptake", "SI_midpoints_ecosystem_quality_uptake",
+           "SI_regional_human_health", "SI_regional_ecosystem_quality",
            "SI_remind_drivers",
            "SI_remind_emissions_warming", "SI_remind_final_energy", "SI_remind_primary_energy",
            "SI_remind_PE_difference", "SI_remind_biomass"],

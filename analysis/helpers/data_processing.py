@@ -356,17 +356,22 @@ def prepare_dataframe(
     cols=["variable", "act_category", "year", "impact_category"],
     harmonize_method_names=True,
     aggregate_per_file=False,
+    file_transform=None,
 ):  
     """Load results from a file or folder and aggregate them to cols.
 
     With aggregate_per_file=True, each file of a folder is aggregated directly after
     reading, which limits memory use for large folders (e.g. results_region). The result
     equals the default up to floating-point summation order.
+
+    file_transform: optional function applied to the loaded results (after the CDR sign
+    flip, before the aggregation to cols); it must return a DataFrame with cols and "value".
     """
     if aggregate_per_file and os.path.isdir(fname):
         files = sorted(os.listdir(fname))
         # each single-file call runs the default path below, including the CDR sign flip
-        parts = [prepare_dataframe(os.path.join(fname, fp), mapping_df, cols, harmonize_method_names=False)
+        parts = [prepare_dataframe(os.path.join(fname, fp), mapping_df, cols, harmonize_method_names=False,
+                                   file_transform=file_transform)
                  for fp in files]
         print(f"{len(files)} files loaded from {fname}.")
         plot_data = pd.concat(parts).groupby(cols).agg({"value": "sum"}).reset_index()
@@ -388,6 +393,9 @@ def prepare_dataframe(
     if len(cols_to_add) > 0:
         for col in cols_to_add:
             df[col] = df["variable"].map(mapping_df.set_index("variable")[col].to_dict())
+
+    if file_transform is not None:
+        df = file_transform(df)
 
     # aggregate to supplied columns
     plot_data = df.groupby(cols).agg(
@@ -627,6 +635,7 @@ def get_plotting_data(
         replace_in_label=None,
         return_folders=False,
         aggregate_per_file=False,
+        file_transform=None,
     ):
     lbl2fps = build_lbl2fp(output_folder, include_level=include_level_in_label, replace=replace_in_label,
                            all_candidates=True)
@@ -643,7 +652,7 @@ def get_plotting_data(
             print(f"WARNING: no complete '{resultsfolder}' results for {scen}. Skipping.")
             continue
         df = prepare_dataframe(fname, mapping_df=variable_mapping, cols=datacols,
-                               aggregate_per_file=aggregate_per_file)
+                               aggregate_per_file=aggregate_per_file, file_transform=file_transform)
         if select_cols:
             for col, value in select_cols.items():
                 df = df[df[col] == value].copy()

@@ -168,6 +168,65 @@ def midpoints_figure(version, endpoint, midpoints, scaling, ylabel, scen_year=SC
     return fig
 
 
+# --- regionalized results (dataset "regional", v11 on) ------------------------
+
+@_copied
+def regional(version, scen_year=tuple(SCEN_YEAR)):
+    """(mgroups, columns_data) of the regionalized results; columns 'region' (demand region) and
+    'IAM location' (REMIND region of the impact, or World)."""
+    data = load_dataset("regional", version)
+    mgroups = get_endpoint_method_groups(data[LABELS[0]], list(ENDPOINTS_MAIN))
+    columns_data = get_columnsdata(data, list(scen_year))
+    return mgroups, columns_data
+
+
+def regional_figure(version, endpoint, scen_year=SCEN_YEAR, ticklabels=TICKLABELS):
+    """Midpoints of one endpoint by demand region (left) and impacted location (right), relative to the
+    total of the first scenario-year (as in dev/test_geomapping.ipynb). Climate change is shown as positive
+    and negative emissions, both relative to the positive emissions of the first scenario-year; its impacted
+    location (and that of ozone depletion) is World."""
+    mgroups, columns_data = regional(version, tuple(scen_year))
+    if "part" not in columns_data.columns:
+        raise KeyError(f"The regional dataset of version {version} has no column 'part' (climate change split "
+                       "into positive and negative emissions); rebuild it with the current build_cache.py.")
+    sel = columns_data[columns_data["impact_category"].isin(mgroups[endpoint])].copy()
+    # climate change as two midpoints: positive and negative emissions
+    is_split = sel["part"] != "total"
+    sel.loc[is_split, "midpoint"] = sel.loc[is_split, "midpoint"] + " (" + sel.loc[is_split, "part"] + " emissions)"
+    sel = sel.groupby(["scenario-year", "IAM location", "region", "midpoint"])["value"].sum().reset_index()
+
+    cmap = plt.get_cmap("tab20")
+    region2color = {regi: cmap.colors[i] for i, regi in enumerate(sel["region"].unique())}
+    region2color["World"] = "lightgray"
+
+    # alphabetical, with positive before negative emissions
+    midpoints = sorted(sel["midpoint"].unique(),
+                       key=lambda m: m.replace("(positive emissions)", "(0)").replace("(negative emissions)", "(1)"))
+    n = len(midpoints)
+    fig, axs = plt.subplots(n, 2, figsize=(10, 2.6 * n), sharex=True, sharey="row", squeeze=False)
+    # reference: total of the first scenario-year; for negative emissions that of the positive emissions
+    # (negative emissions are close to zero in 2025)
+    first = sel[sel["scenario-year"] == scen_year[0]].groupby("midpoint")["value"].sum()
+    reference = {mp: first[mp.replace("(negative emissions)", "(positive emissions)")] for mp in midpoints}
+    for i, mp in enumerate(midpoints):
+        sel2 = sel[sel["midpoint"] == mp]
+        for j, (col, title) in enumerate([("region", "by demand region"), ("IAM location", "by impacted location")]):
+            ax = axs[i, j]
+            bardata = sel2.groupby(["scenario-year", col])["value"].sum().unstack().loc[list(scen_year)]
+            bardata = bardata.div(reference[mp])
+            many_one_barplot(bardata, ax, region2color, ticklabels)
+            if i == 0:
+                ax.set_title(title)
+        axs[i, 0].set_ylabel(textwrap.fill(mp, 20))
+
+    handles = [Patch(color=c, label=regi) for regi, c in region2color.items()]
+    fig.legend(handles=handles, loc="upper left", bbox_to_anchor=(1.0, 0.9), title="REMIND region")
+    fig.supylabel(f"{endpoint.capitalize()} impact, relative to the total in {ticklabels[0]}")
+    fig.tight_layout(h_pad=1.5)
+    label_axes(fig.get_axes())
+    return fig
+
+
 # --- individual interventions (waterfall figures) -----------------------------
 
 FORWARD_SEQUENCE = [
