@@ -2,8 +2,8 @@
 from plots.common import *
 
 
-def make(version):
-    fig, ep_shares, mp_shares = endpoint_overview_figure(version, SCEN_YEAR, TICKLABELS)
+def make(version, endpoints=ENDPOINT_ORDER):
+    fig, ep_shares, mp_shares = endpoint_overview_figure(version, SCEN_YEAR, TICKLABELS, endpoints=endpoints)
 
     # numbers for the manuscript
     tables = {}

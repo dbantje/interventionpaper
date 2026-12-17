@@ -62,7 +62,7 @@ def make(version):
     ax_annotate.annotate("Tradeoffs", xy=(0.45, 3.5), xytext=(0.2, 3.5), va="center", ha="right", clip_on=False,
                          arrowprops=dict(arrowstyle='-[, widthB=6.5, lengthB=1', color="black", lw=0.8, alpha=0.7))
 
-    label_axes(fig.get_axes(), position=[-0.05, 1.05])
+    label_panels(fig.get_axes())
 
     # numbers for the manuscript
     tables = {

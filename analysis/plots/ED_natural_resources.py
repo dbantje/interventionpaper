@@ -14,7 +14,8 @@ def make(version):
     with units(endpoint={"natural resources": "trillion USD2013"},
                midpoint={mp: "trillion USD2013" for mp in detail_midpoints}):
         fig = plt.figure(layout="constrained", figsize=(10, 6))
-        subfigs = fig.subfigures(1, 2, wspace=0, width_ratios=[0.3, 0.7])
+        # space between the parts: the y-label of panel d (wide tick labels 0.000-0.150) extends to the left
+        subfigs = fig.subfigures(1, 2, wspace=0.04, width_ratios=[0.3, 0.7])
 
         endpoint_stackplots(columns_data, subfigs[0], endpoints_plot,
                             mgroups, SCEN_YEAR, TICKLABELS, errdata=columns_errdata,
@@ -23,7 +24,7 @@ def make(version):
                             SCEN_YEAR, TICKLABELS, cols=["sector", "act_category"], errdata=columns_errdata, p=p,
                             legend_y_offset=-0.01, scalings=midpoint_scaling, tickrotation=0,
                             fallback_unit="USD2013")
-    label_axes(fig.get_axes())
+    label_panels(fig.get_axes())
     return fig, {}
 
 

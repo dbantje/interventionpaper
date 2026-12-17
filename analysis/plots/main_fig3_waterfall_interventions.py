@@ -2,9 +2,9 @@
 from plots.common import *
 
 
-def make(version):
+def make(version, endpoints=ENDPOINT_ORDER):
     rdata_noCC, broad_indices, bundles = interventions(version)
-    return waterfall_figure(rdata_noCC, broad_indices, bundles), {}
+    return waterfall_figure(rdata_noCC, broad_indices, bundles, endpoints=endpoints), {}
 
 
 if __name__ == "__main__":

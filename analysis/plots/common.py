@@ -67,6 +67,16 @@ def units(endpoint=None, midpoint=None):
             d.update(old)
 
 
+def label_panels(axes, offset=(-6, 6), fontsize=12, **kwargs):
+    """Panel letters just above the top-left corner of each axes, at a fixed distance in points.
+    Unlike label_axes (axes fractions), the distance does not depend on the panel size, so the letters
+    stay clear of the tick labels and of the panel above."""
+    for i, ax in enumerate(axes):
+        ax.annotate(string.ascii_lowercase[i], xy=(0, 1), xycoords="axes fraction", xytext=offset,
+                    textcoords="offset points", fontsize=fontsize, fontweight="bold", ha="right", va="bottom",
+                    **kwargs)
+
+
 @_copied
 def overview(version, endpoints=ENDPOINTS_MAIN, scen_year=tuple(SCEN_YEAR)):
     """(mgroups, columns_data, columns_errdata) of the given scenario-years ('<label> - <year>')."""
@@ -83,15 +93,20 @@ def overview(version, endpoints=ENDPOINTS_MAIN, scen_year=tuple(SCEN_YEAR)):
     return mgroups, columns_data, columns_errdata
 
 
-def endpoint_overview_figure(version, scen_year, ticklabels, tickrotation=0):
+ENDPOINT_ORDER = ("human health", "ecosystem quality")
+DETAIL_MIDPOINTS = {"human health": ["particulate matter formation", "human toxicity"],
+                    "ecosystem quality": ["land use"]}
+
+
+def endpoint_overview_figure(version, scen_year, ticklabels, tickrotation=0, endpoints=ENDPOINT_ORDER):
     """Layout of main figure 2: endpoints by midpoint (left), PM / human toxicity / land use in detail (right).
+    `endpoints` sets the order of the endpoints (rows on the left, detail midpoints on the right).
     Returns (fig, ep_shares, mp_shares)."""
     mgroups, columns_data, columns_errdata = overview(version, ENDPOINTS_MAIN, tuple(scen_year))
 
-    endpoints_plot = ["human health", "ecosystem quality"]
+    endpoints_plot = list(endpoints)
     p = 3.6
-    detail_midpoints = ["particulate matter formation",
-                        "human toxicity", "land use"]
+    detail_midpoints = [mp for ep in endpoints_plot for mp in DETAIL_MIDPOINTS[ep]]
     endpoint_scaling = {"human health": 1e-06, "ecosystem quality": 1e-03}
     midpoint_scaling = {"particulate matter formation": 1e-06, "human toxicity": 1e-06, "land use": 1e-03}
 
@@ -109,7 +124,7 @@ def endpoint_overview_figure(version, scen_year, ticklabels, tickrotation=0):
                                         scalings=midpoint_scaling, p=p, legend_y_offset=-0.01,
                                         tickrotation=tickrotation, return_shares=True,
                                         )
-    label_axes(fig.get_axes())
+    label_panels(fig.get_axes())
     return fig, ep_shares, mp_shares
 
 
@@ -163,7 +178,13 @@ def midpoints_figure(version, endpoint, midpoints, scaling, ylabel, scen_year=SC
                         scen_year, ticklabels, errdata=columns_errdata, fallback_unit=None, p=p,
                         ic_filter=ic_filter, ic_mask=ic_mask, legend_y_offset=0.04, scalings=scalings,
                         legend_lw=30, tickrotation=0)
-    label_axes(fig.get_axes())
+    # midpoint names on the left column: line breaks, and aligned although the tick labels differ in width
+    left_axes = [ax for ax in fig.get_axes() if ax.get_subplotspec().colspan.start == 0]
+    for ax in left_axes:
+        ax.set_ylabel("\n".join(textwrap.fill(line, 20) for line in ax.get_ylabel().split("\n")))
+    fig.align_ylabels(left_axes)
+    fig.subplots_adjust(hspace=0.35)  # room for the panel letters between the rows
+    label_panels(fig.get_axes())
     fig.supylabel(ylabel)
     return fig
 
@@ -222,8 +243,8 @@ def regional_figure(version, endpoint, scen_year=SCEN_YEAR, ticklabels=TICKLABEL
     handles = [Patch(color=c, label=regi) for regi, c in region2color.items()]
     fig.legend(handles=handles, loc="upper left", bbox_to_anchor=(1.0, 0.9), title="REMIND region")
     fig.supylabel(f"{endpoint.capitalize()} impact, relative to the total in {ticklabels[0]}")
-    fig.tight_layout(h_pad=1.5)
-    label_axes(fig.get_axes())
+    fig.tight_layout(h_pad=2.5)
+    label_panels(fig.get_axes())
     return fig
 
 
@@ -316,17 +337,17 @@ def interventions(version):
     return rdata_noCC, broad_indices, bundles
 
 
-def waterfall_figure(rdata_noCC, indices, bundles):
+def waterfall_figure(rdata_noCC, indices, bundles, endpoints=ENDPOINT_ORDER):
     reductions_waterfalls_new(
         rdata_noCC,
         indices,
         bundles,
         midpoint2hex_reordered,
-        ["human health", "ecosystem quality"]
+        list(endpoints)
     )
 
     fig = plt.gcf()
-    label_axes(fig.get_axes(), position=[-0.05, 1.05])
+    label_panels(fig.get_axes())
     return fig
 
 
